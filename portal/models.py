@@ -1,0 +1,279 @@
+import secrets
+from django.contrib.auth.models import AbstractUser
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+ROLE_CHOICES = [("OWNER", "Owner"), ("ADMIN", "Creator/Admin"), ("STUDENT", "Student")]
+QUESTION_TYPES = [
+    ("SINGLE_MCQ", "Single-correct MCQ"), ("MULTI_MCQ", "Multiple-correct MCQ"),
+    ("ASSERTION_REASON", "Assertion and Reason"), ("VERY_SHORT", "Very Short Answer"),
+    ("SHORT", "Short Answer"), ("LONG", "Long Answer"), ("FILL_BLANK", "Fill in the Blanks"),
+    ("TRUE_FALSE", "True/False"), ("ONE_WORD", "One-word Answer"),
+    ("NUMERICAL", "Numerical and Mathematical"), ("CUSTOM", "Other customised format"),
+]
+EVALUATION_CHOICES = [("AUTO", "Automatic"), ("MANUAL", "Manual")]
+
+class User(AbstractUser):
+    role = models.CharField(max_length=10, choices=ROLE_CHOICES, default="STUDENT")
+    display_name = models.CharField(max_length=120)
+    profile_picture = models.ImageField(upload_to="profiles/", blank=True, null=True)
+    accent_color = models.CharField(max_length=7, default="#7c5cff")
+    theme_mode = models.CharField(max_length=10, choices=[("dark", "Dark"), ("light", "Light")], default="dark")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.display_name or self.username
+
+    @property
+    def initials(self):
+        parts = [p for p in (self.display_name or self.username).split() if p]
+        return "".join(p[0] for p in parts[:2]).upper() or "U"
+
+    @property
+    def is_creator(self):
+        return self.role in {"OWNER", "ADMIN"}
+
+    def save(self, *args, **kwargs):
+        if self.role == "OWNER":
+            self.is_staff = True
+            self.is_superuser = True
+        elif self.role == "ADMIN":
+            self.is_staff = True
+            self.is_superuser = False
+        else:
+            self.is_staff = False
+            self.is_superuser = False
+        # Keep Django's built-in admin flags in sync with role changes that use update_fields.
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {"is_staff", "is_superuser"}
+        super().save(*args, **kwargs)
+
+class SiteConfiguration(models.Model):
+    shared_password_hash = models.CharField(max_length=256, blank=True)
+    require_uppercase = models.BooleanField(default=False)
+    require_lowercase = models.BooleanField(default=False)
+    require_number = models.BooleanField(default=False)
+    require_special = models.BooleanField(default=False)
+    maintenance_mode = models.BooleanField(default=False)
+    maintenance_message = models.CharField(max_length=500, default="VISION CBSE WITH AI is undergoing maintenance. Please try again later.")
+    allow_active_exams_during_maintenance = models.BooleanField(default=True)
+    site_logo = models.ImageField(upload_to="branding/", blank=True, null=True)
+    background_music = models.FileField(upload_to="audio/", blank=True, null=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @classmethod
+    def current(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+class LoginThrottle(models.Model):
+    key = models.CharField(max_length=180, unique=True)
+    failed_attempts = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    @property
+    def is_locked(self):
+        return bool(self.locked_until and self.locked_until > timezone.now())
+
+class TechnicalError(models.Model):
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    path = models.CharField(max_length=500, blank=True)
+    method = models.CharField(max_length=10, blank=True)
+    error_type = models.CharField(max_length=160)
+    message = models.TextField()
+    trace = models.TextField(blank=True)
+    resolved = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+class Announcement(models.Model):
+    AUDIENCE = [("ALL", "All users"), ("STUDENTS", "Students only"), ("ADMINS", "Creator/Admins only"), ("SELECTED", "Selected users")]
+    title = models.CharField(max_length=180)
+    body = models.TextField()
+    audience = models.CharField(max_length=12, choices=AUDIENCE, default="ALL")
+    recipients = models.ManyToManyField(User, blank=True, related_name="targeted_announcements")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="announcements_created")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    is_active = models.BooleanField(default=True)
+
+    def visible_to(self, user):
+        if self.audience == "ALL": return True
+        if self.audience == "STUDENTS": return user.role == "STUDENT"
+        if self.audience == "ADMINS": return user.role in {"OWNER", "ADMIN"}
+        return self.recipients.filter(pk=user.pk).exists()
+
+class Notification(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
+    title = models.CharField(max_length=180)
+    body = models.TextField(blank=True)
+    url = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def is_read(self): return self.read_at is not None
+
+class Question(models.Model):
+    subject = models.CharField(max_length=100)
+    class_name = models.CharField(max_length=40, blank=True)
+    chapter = models.CharField(max_length=120, blank=True)
+    topic = models.CharField(max_length=120, blank=True)
+    question_type = models.CharField(max_length=20, choices=QUESTION_TYPES, default="SINGLE_MCQ")
+    text = models.TextField()
+    passage = models.TextField(blank=True)
+    image = models.ImageField(upload_to="question-images/", blank=True, null=True)
+    options = models.JSONField(default=list, blank=True)
+    correct_answer = models.JSONField(default=dict, blank=True)
+    marks = models.DecimalField(max_digits=7, decimal_places=2, default=1)
+    negative_marks = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    positive_per_correct_option = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    deduction_per_wrong_option = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    evaluation_mode = models.CharField(max_length=8, choices=EVALUATION_CHOICES, default="AUTO")
+    numerical_tolerance = models.DecimalField(max_digits=12, decimal_places=5, default=0)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="questions_created")
+    updated_at = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["subject", "chapter", "topic", "id"]
+
+    def __str__(self): return self.text[:90]
+
+class QuestionImport(models.Model):
+    uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    source_file = models.FileField(upload_to="imports/")
+    original_name = models.CharField(max_length=255)
+    preview_items = models.JSONField(default=list)
+    status = models.CharField(max_length=12, choices=[("PREVIEW", "Preview"), ("IMPORTED", "Imported"), ("FAILED", "Failed")], default="PREVIEW")
+    extraction_notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+class Exam(models.Model):
+    AVAILABILITY = [("MANUAL", "Stay available until manually closed"), ("AUTO_ALL", "Close new starts after all selected students submit")]
+    STATUS = [("DRAFT", "Draft"), ("PUBLISHED", "Published"), ("ARCHIVED", "Archived")]
+    title = models.CharField(max_length=180)
+    subject = models.CharField(max_length=100)
+    class_name = models.CharField(max_length=40, blank=True)
+    description = models.TextField(blank=True)
+    instructions = models.TextField(blank=True)
+    duration_minutes = models.PositiveIntegerField(default=60, validators=[MinValueValidator(1), MaxValueValidator(600)])
+    start_at = models.DateTimeField(default=timezone.now)
+    availability_mode = models.CharField(max_length=12, choices=AVAILABILITY, default="MANUAL")
+    is_closed = models.BooleanField(default=False)
+    status = models.CharField(max_length=12, choices=STATUS, default="DRAFT")
+    shuffle_questions = models.BooleanField(default=False)
+    shuffle_options = models.BooleanField(default=False)
+    results_published = models.BooleanField(default=False)
+    passing_percentage = models.DecimalField(max_digits=5, decimal_places=2, default=33)
+    grade_ranges = models.JSONField(default=dict, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    previous_version = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="revised_versions")
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="exams_created")
+    assigned_students = models.ManyToManyField(User, blank=True, related_name="assigned_exams", limit_choices_to={"role": "STUDENT"})
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta: ordering = ["-created_at"]
+
+    @property
+    def total_marks(self):
+        from django.db.models import Sum
+        return self.questions.aggregate(v=Sum("marks"))["v"] or 0
+
+    @property
+    def question_count(self): return self.questions.count()
+
+    @property
+    def has_started(self): return self.attempts.exists()
+
+class ExamQuestion(models.Model):
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="questions")
+    source_question = models.ForeignKey(Question, on_delete=models.SET_NULL, null=True, blank=True, related_name="exam_copies")
+    section = models.CharField(max_length=120, blank=True)
+    order = models.PositiveIntegerField(default=0)
+    question_type = models.CharField(max_length=20, choices=QUESTION_TYPES)
+    text = models.TextField()
+    passage = models.TextField(blank=True)
+    image = models.ImageField(upload_to="exam-images/", blank=True, null=True)
+    options = models.JSONField(default=list, blank=True)
+    correct_answer = models.JSONField(default=dict, blank=True)
+    marks = models.DecimalField(max_digits=7, decimal_places=2, default=1)
+    negative_marks = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    positive_per_correct_option = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    deduction_per_wrong_option = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    evaluation_mode = models.CharField(max_length=8, choices=EVALUATION_CHOICES, default="AUTO")
+    numerical_tolerance = models.DecimalField(max_digits=12, decimal_places=5, default=0)
+    case_group = models.CharField(max_length=80, blank=True)
+
+    class Meta: ordering = ["order", "id"]
+
+class ExamGrant(models.Model):
+    exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="grants")
+    student = models.ForeignKey(User, on_delete=models.CASCADE, related_name="exam_grants")
+    extra_attempts = models.PositiveSmallIntegerField(default=0)
+    special_access_until = models.DateTimeField(null=True, blank=True)
+    granted_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta: unique_together = [("exam", "student")]
+
+class ExamAttempt(models.Model):
+    STATUS = [("IN_PROGRESS", "In progress"), ("SUBMITTED", "Submitted"), ("GRADED", "Graded")]
+    exam = models.ForeignKey(Exam, on_delete=models.PROTECT, related_name="attempts")
+    student = models.ForeignKey(User, on_delete=models.CASCADE, related_name="exam_attempts")
+    attempt_number = models.PositiveSmallIntegerField(default=1)
+    started_at = models.DateTimeField(default=timezone.now)
+    deadline_at = models.DateTimeField()
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS, default="IN_PROGRESS")
+    total_awarded = models.DecimalField(max_digits=9, decimal_places=2, default=0)
+    evaluated = models.BooleanField(default=False)
+    published_override = models.BooleanField(default=False)
+    time_spent_seconds = models.PositiveIntegerField(default=0)
+    class Meta:
+        ordering = ["-started_at"]
+        unique_together = [("exam", "student", "attempt_number")]
+
+    @property
+    def remaining_seconds(self):
+        if self.status != "IN_PROGRESS": return 0
+        return max(0, int((self.deadline_at - timezone.now()).total_seconds()))
+
+class ExamAnswer(models.Model):
+    attempt = models.ForeignKey(ExamAttempt, on_delete=models.CASCADE, related_name="answers")
+    question = models.ForeignKey(ExamQuestion, on_delete=models.PROTECT, related_name="answers")
+    answer = models.JSONField(default=dict, blank=True)
+    option_order = models.JSONField(default=list, blank=True)
+    display_order = models.PositiveIntegerField(default=0)
+    is_review = models.BooleanField(default=False)
+    visited = models.BooleanField(default=False)
+    marks_awarded = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    evaluated = models.BooleanField(default=False)
+    feedback = models.TextField(blank=True)
+    time_spent_seconds = models.PositiveIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+    class Meta:
+        unique_together = [("attempt", "question")]
+        ordering = ["display_order", "id"]
+
+class RecheckRequest(models.Model):
+    STATUS = [("SUBMITTED", "Submitted"), ("UNDER_REVIEW", "Under Review"), ("MARKS_CHANGED", "Marks Changed"), ("NO_CHANGE", "No Change"), ("REJECTED", "Rejected")]
+    attempt = models.ForeignKey(ExamAttempt, on_delete=models.CASCADE, related_name="recheck_requests")
+    student = models.ForeignKey(User, on_delete=models.CASCADE)
+    status = models.CharField(max_length=16, choices=STATUS, default="SUBMITTED")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    reviewed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="rechecks_reviewed")
+    class Meta: ordering = ["-created_at"]
+
+class RecheckItem(models.Model):
+    request = models.ForeignKey(RecheckRequest, on_delete=models.CASCADE, related_name="items")
+    answer = models.ForeignKey(ExamAnswer, on_delete=models.CASCADE)
+    explanation = models.TextField()
+    class Meta: unique_together = [("request", "answer")]

@@ -1,0 +1,27 @@
+{% extends 'portal/base.html' %}{% load static portal_tags %}{% block title %}Taking {{ attempt.exam.title }}{% endblock %}{% block breadcrumb %}Active examination{% endblock %}{% block extra_head %}<meta name="robots" content="noindex,nofollow">{% endblock %}{% block content %}
+<div class="exam-topline"><div><div class="eyebrow">LIVE EXAMINATION</div><h1>{{ attempt.exam.title }}</h1><small>{{ attempt.exam.subject }} · {{ attempt.exam.student.display_name }}</small></div><div class="timer-box" id="examTimer" data-seconds="{{ attempt.remaining_seconds }}"><small>TIME REMAINING</small><b id="timerText">--:--</b></div></div>
+<div class="exam-workspace" data-attempt="{{ attempt.pk }}" data-save-url="{% url 'answer_save' attempt.pk %}" data-submit-url="{% url 'exam_submit' attempt.pk %}">
+  <aside class="question-palette glass-card"><div class="palette-head"><b>Question palette</b><small><span id="paletteCount">{{ answers|length }}</span> questions</small></div><div class="palette-grid">{% for item in answers %}<button class="palette-item {% if item.answer %}answered{% elif item.visited %}unanswered{% else %}not-visited{% endif %}{% if item.is_review %} review{% endif %}" type="button" data-go="{{ forloop.counter0 }}">{{ forloop.counter }}</button>{% endfor %}</div><div class="palette-legend"><span><i class="green"></i> Answered</span><span><i class="red"></i> Unanswered</span><span><i class="orange"></i> Review</span><span><i class="grey"></i> Not visited</span></div><div class="save-state" id="saveState">● Saved</div></aside>
+  <section class="question-stage">{% for item in answers %}<article class="question-panel glass-card" data-question-index="{{ forloop.counter0 }}" data-question-id="{{ item.question.pk }}" data-answer="{{ item.answer|escape }}" data-type="{{ item.question.question_type }}" data-marked="{{ item.is_review|yesno:'true,false' }}" {% if not forloop.first %}hidden{% endif %}>
+    <div class="question-header"><span class="status-pill">QUESTION {{ forloop.counter }} OF {{ answers|length }}</span><span class="marks-pill">{{ item.question.marks }} marks</span></div>
+    {% if item.question.passage %}<div class="case-passage"><b>Case study / passage</b><p>{{ item.question.passage|linebreaksbr }}</p></div>{% endif %}
+    <h2>{{ item.question.text|linebreaksbr }}</h2>{% if item.question.image %}<img class="question-image" src="{{ item.question.image.url }}" alt="Question diagram">{% endif %}
+    <div class="answer-control">
+      {% if item.question.question_type == 'SINGLE_MCQ' or item.question.question_type == 'ASSERTION_REASON' or item.question.question_type == 'TRUE_FALSE' %}
+        {% for option in item.question.options|order_options:item.option_order %}<label class="option-label"><input type="radio" name="answer-{{ item.question.pk }}" value="{{ option.key }}" {% if item.answer.value == option.key %}checked{% endif %}><span class="option-key">{{ option.key }}</span><span>{{ option.text }}</span></label>{% endfor %}
+        {% if item.question.question_type == 'TRUE_FALSE' and not item.question.options %}<label class="option-label"><input type="radio" name="answer-{{ item.question.pk }}" value="True"><span>True</span></label><label class="option-label"><input type="radio" name="answer-{{ item.question.pk }}" value="False"><span>False</span></label>{% endif %}
+      {% elif item.question.question_type == 'MULTI_MCQ' %}
+        {% for option in item.question.options|order_options:item.option_order %}<label class="option-label"><input type="checkbox" name="answer-{{ item.question.pk }}" value="{{ option.key }}" {% if option.key in item.answer.values %}checked{% endif %}><span class="option-key">{{ option.key }}</span><span>{{ option.text }}</span></label>{% endfor %}
+      {% elif item.question.question_type == 'SHORT' or item.question.question_type == 'LONG' or item.question.question_type == 'VERY_SHORT' or item.question.question_type == 'CUSTOM' %}
+        <textarea class="student-answer" rows="{% if item.question.question_type == 'LONG' %}10{% elif item.question.question_type == 'SHORT' %}5{% else %}3{% endif %}" placeholder="Write your answer here...">{{ item.answer.value }}</textarea>
+      {% elif item.question.question_type == 'NUMERICAL' or item.question.question_type == 'FILL_BLANK' or item.question.question_type == 'ONE_WORD' %}
+        <input class="student-answer" type="text" value="{{ item.answer.value }}" placeholder="Enter your answer">
+      {% else %}<textarea class="student-answer" rows="4" placeholder="Write your answer here...">{{ item.answer.value }}</textarea>{% endif %}
+    </div>
+    <div class="question-footer"><button class="btn btn-glass review-toggle" type="button">{% if item.is_review %}★ Marked for review{% else %}☆ Mark for review{% endif %}</button><span class="muted">Answers save automatically</span><div><button class="btn btn-glass prev-question" type="button">← Previous</button> <button class="btn btn-primary next-question" type="button">Next →</button></div></div>
+  </article>{% endfor %}
+  <div class="exam-submit-bar glass-card"><div><b>Ready to submit?</b><small id="submitSummary">Review unanswered questions before submitting.</small></div><button type="button" class="btn btn-danger" id="submitExam">Submit examination</button></div>
+  </section>
+</div>
+<form method="post" id="autoSubmitForm" action="{% url 'exam_submit' attempt.pk %}" hidden>{% csrf_token %}</form>
+{% endblock %}{% block extra_js %}<script src="{% static 'portal/js/exam.js' %}" defer></script>{% endblock %}
