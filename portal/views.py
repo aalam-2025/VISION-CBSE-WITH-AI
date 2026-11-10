@@ -4,6 +4,8 @@ import json
 import os
 import tempfile
 import zipfile
+import uuid
+import logging
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -13,6 +15,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q, Sum, Avg, Count
@@ -36,6 +39,93 @@ from .storage_utils import storage_metrics, upload_is_allowed
 from .services import (throttle_key, is_throttled, register_failed_login,
                        clear_login_failures, extract_import, auto_grade,
                        submit_attempt, create_attempt, notify_user, notify_role_or_users)
+
+
+logger = logging.getLogger(__name__)
+
+QUESTION_BATCH_SESSION_KEY = "question_create_batch_v1"
+QUESTION_BATCH_OWNER_KEY = "question_create_batch_owner_v1"
+QUESTION_BATCH_PENDING_IMAGE_KEY = "question_create_batch_pending_image_v1"
+QUESTION_BATCH_LIMIT = 100
+
+
+def _question_batch_delete_image(name):
+    """Remove an image staged for a batch but not yet attached to a Question."""
+    if name:
+        try:
+            default_storage.delete(name)
+        except Exception:
+            logger.exception("Unable to delete a staged question-batch image")
+
+
+def _question_batch_clear(request, delete_images=True):
+    items = request.session.get(QUESTION_BATCH_SESSION_KEY, [])
+    if delete_images:
+        for item in items:
+            _question_batch_delete_image(item.get("image"))
+    _question_batch_delete_image(request.session.get(QUESTION_BATCH_PENDING_IMAGE_KEY))
+    request.session.pop(QUESTION_BATCH_SESSION_KEY, None)
+    request.session.pop(QUESTION_BATCH_OWNER_KEY, None)
+    request.session.pop(QUESTION_BATCH_PENDING_IMAGE_KEY, None)
+
+
+def _question_batch_items(request):
+    owner_id = request.session.get(QUESTION_BATCH_OWNER_KEY)
+    if owner_id is not None and owner_id != request.user.pk:
+        _question_batch_clear(request, delete_images=True)
+    request.session[QUESTION_BATCH_OWNER_KEY] = request.user.pk
+    items = request.session.get(QUESTION_BATCH_SESSION_KEY, [])
+    return items if isinstance(items, list) else []
+
+
+def _question_batch_store_upload(request, uploaded):
+    if not uploaded:
+        return ""
+    extension = os.path.splitext(os.path.basename(uploaded.name))[1].lower()[:12]
+    staged_name = f"question-images/batch-staged/user-{request.user.pk}/{uuid.uuid4().hex}{extension}"
+    return default_storage.save(staged_name, uploaded)
+
+
+def _question_batch_render(request, form, duplicate=None):
+    items = _question_batch_items(request)
+    return render(request, "portal/question_editor.html", {
+        "form": form,
+        "title": "Create custom questions",
+        "submit_label": "Add question to batch",
+        "duplicate": duplicate,
+        "batch_enabled": True,
+        "batch_items": items,
+        "batch_count": len(items),
+        "pending_batch_image": request.session.get(QUESTION_BATCH_PENDING_IMAGE_KEY, ""),
+    })
+
+
+def _question_batch_serialise_form(form, image_name=""):
+    cleaned = form.cleaned_data
+    model_fields = [
+        "subject", "class_name", "chapter", "topic", "question_type", "text",
+        "passage", "case_group", "marks", "negative_marks",
+        "positive_per_correct_option", "deduction_per_wrong_option",
+        "evaluation_mode", "numerical_tolerance",
+    ]
+    fields = {}
+    for field in model_fields:
+        value = cleaned.get(field)
+        fields[field] = str(value) if isinstance(value, Decimal) else value
+    question_type_labels = dict(Question._meta.get_field("question_type").choices)
+    return {
+        "key": uuid.uuid4().hex,
+        "fields": fields,
+        "options": cleaned.get("options", []),
+        "correct_answer": cleaned.get("correct_answer", {}),
+        "question_data": cleaned.get("question_data", {}),
+        "image": image_name,
+        "question_type_display": question_type_labels.get(cleaned.get("question_type"), cleaned.get("question_type", "Question")),
+        "text_preview": " ".join((cleaned.get("text") or "").split())[:180],
+        "subject_display": cleaned.get("subject", ""),
+        "chapter_display": cleaned.get("chapter", ""),
+        "marks_display": str(cleaned.get("marks", "1")),
+    }
 
 
 def find_likely_duplicate_question(text, exclude_pk=None):
@@ -407,26 +497,111 @@ def question_list(request):
 
 @creator_required
 def question_create(request):
+    """Create one or many shared Question Bank entries in a single workspace."""
+    batch = _question_batch_items(request)
     if request.method == "POST":
+        action = request.POST.get("action", "add_to_batch")
+
+        if action == "remove_from_batch":
+            remove_key = request.POST.get("batch_key", "")
+            remaining = []
+            for item in batch:
+                if item.get("key") == remove_key:
+                    _question_batch_delete_image(item.get("image"))
+                else:
+                    remaining.append(item)
+            request.session[QUESTION_BATCH_SESSION_KEY] = remaining
+            messages.success(request, "Question removed from the batch.")
+            return redirect("question_create")
+
+        if action == "clear_batch":
+            _question_batch_clear(request, delete_images=True)
+            messages.info(request, "The question batch was cleared.")
+            return redirect("question_create")
+
+        if action == "save_batch":
+            batch = _question_batch_items(request)
+            if not batch:
+                messages.warning(request, "Add at least one question before saving the batch.")
+                return redirect("question_create")
+            try:
+                with transaction.atomic():
+                    for item in batch:
+                        question = Question(
+                            **item["fields"],
+                            options=item.get("options", []),
+                            correct_answer=item.get("correct_answer", {}),
+                            question_data=item.get("question_data", {}),
+                            created_by=request.user,
+                            image=item.get("image") or None,
+                        )
+                        question.save()
+            except Exception:
+                logger.exception("Unable to save the queued question batch for user %s", request.user.pk)
+                messages.error(request, "The batch could not be saved. No questions were added. Your queued questions are still here; please check the deployment logs or contact the Owner.")
+                return redirect("question_create")
+
+            saved_count = len(batch)
+            # The queued images now belong to saved Question records, so do not
+            # delete them. A pending image from a duplicate-confirmation screen
+            # was not added to the queue and can be removed safely.
+            _question_batch_delete_image(request.session.get(QUESTION_BATCH_PENDING_IMAGE_KEY))
+            request.session.pop(QUESTION_BATCH_SESSION_KEY, None)
+            request.session.pop(QUESTION_BATCH_OWNER_KEY, None)
+            request.session.pop(QUESTION_BATCH_PENDING_IMAGE_KEY, None)
+            messages.success(request, f"Successfully saved {saved_count} question(s) to the shared Question Bank.")
+            return redirect("question_list")
+
         form = QuestionForm(request.POST, request.FILES)
         if form.is_valid():
-            text = form.cleaned_data.get("text", "").strip()
-            duplicate = find_likely_duplicate_question(text)
-            if duplicate and request.POST.get("keep_duplicate") != "yes":
-                messages.warning(request, "A likely duplicate question already exists. Review it, then choose whether to save another copy.")
-                return render(request, "portal/question_editor.html", {"form": form, "title": "Create custom question", "submit_label": "Save question", "duplicate": duplicate})
-            q = form.save(commit=False)
-            q.created_by = request.user
-            q.save()
-            messages.success(request, "Question saved in the shared Question Bank.")
+            current_text = form.cleaned_data.get("text", "").strip()
+            duplicate = find_likely_duplicate_question(current_text)
             uploaded = request.FILES.get("image")
+            pending_image = request.session.get(QUESTION_BATCH_PENDING_IMAGE_KEY, "")
+            posted_pending = request.POST.get("pending_batch_image", "")
+            if posted_pending != pending_image:
+                posted_pending = ""
+
+            if duplicate and request.POST.get("keep_duplicate") != "yes":
+                # Preserve a diagram/image upload while the creator confirms
+                # whether a similar existing question should be duplicated.
+                if uploaded:
+                    _question_batch_delete_image(pending_image)
+                    pending_image = _question_batch_store_upload(request, uploaded)
+                    request.session[QUESTION_BATCH_PENDING_IMAGE_KEY] = pending_image
+                messages.warning(request, "A likely duplicate was found. Review it, then choose Add to batch again to keep this question.")
+                return _question_batch_render(request, form, duplicate=duplicate)
+
+            if len(batch) >= QUESTION_BATCH_LIMIT:
+                messages.error(request, f"A batch can contain at most {QUESTION_BATCH_LIMIT} questions. Save this batch before starting another.")
+                return _question_batch_render(request, form)
+
+            if uploaded:
+                _question_batch_delete_image(pending_image)
+                image_name = _question_batch_store_upload(request, uploaded)
+            elif posted_pending and pending_image:
+                image_name = pending_image
+            else:
+                image_name = ""
+
+            entry = _question_batch_serialise_form(form, image_name=image_name)
+            batch = list(batch)
+            batch.append(entry)
+            request.session[QUESTION_BATCH_SESSION_KEY] = batch
+            request.session[QUESTION_BATCH_OWNER_KEY] = request.user.pk
+            request.session.pop(QUESTION_BATCH_PENDING_IMAGE_KEY, None)
+            request.session.modified = True
+
             if uploaded:
                 _allowed, upload_warning = upload_is_allowed(uploaded.size)
-                if upload_warning: messages.warning(request, upload_warning)
-            return redirect("question_list")
+                if upload_warning:
+                    messages.warning(request, upload_warning)
+            messages.success(request, f"Question {len(batch)} added to your batch. You can add another question or save all {len(batch)} now.")
+            return redirect("question_create")
     else:
         form = QuestionForm(initial={"question_type": "SINGLE_MCQ", "marks": 1, "negative_marks": 0})
-    return render(request, "portal/question_editor.html", {"form": form, "title": "Create custom question", "submit_label": "Save question"})
+
+    return _question_batch_render(request, form)
 
 @creator_required
 def question_update(request, pk):

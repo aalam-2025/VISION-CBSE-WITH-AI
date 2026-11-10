@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 from django.test import TestCase
 
-from .models import LoginThrottle, User
+from .models import LoginThrottle, Question, User
 from .services import auto_grade, clear_login_failures, is_throttled, register_failed_login, throttle_key
 
 
@@ -227,3 +227,52 @@ class ProfileCardArrangementTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.config.refresh_from_db()
         self.assertEqual(self.config.profile_card_order, [])
+
+
+class QuestionBatchCreationTests(TestCase):
+    def setUp(self):
+        from django.urls import reverse
+        self.url = reverse("question_create")
+        self.owner = User.objects.create_user(
+            username="batch_owner", password="test-password", display_name="Batch Owner", role="OWNER"
+        )
+        self.client.force_login(self.owner)
+        session = self.client.session
+        session["site_gate_ok"] = True
+        session.save()
+
+    def _question_payload(self, prompt):
+        return {
+            "action": "add_to_batch",
+            "subject": "Science",
+            "class_name": "10",
+            "chapter": "Chemical Reactions",
+            "topic": "Reactions",
+            "question_type": "SHORT",
+            "text": prompt,
+            "passage": "",
+            "case_group": "",
+            "marks": "2",
+            "negative_marks": "0",
+            "positive_per_correct_option": "0",
+            "deduction_per_wrong_option": "0",
+            "evaluation_mode": "MANUAL",
+            "numerical_tolerance": "0",
+            "options_json": "[]",
+            "correct_answer_json": "{}",
+            "question_data_json": "{}",
+        }
+
+    def test_can_queue_multiple_questions_then_save_them_together(self):
+        from django.urls import reverse
+        response_one = self.client.post(self.url, self._question_payload("Explain oxidation."))
+        self.assertEqual(response_one.status_code, 302)
+        response_two = self.client.post(self.url, self._question_payload("Explain reduction."))
+        self.assertEqual(response_two.status_code, 302)
+        self.assertEqual(Question.objects.count(), 0)
+
+        response_save = self.client.post(self.url, {"action": "save_batch"})
+        self.assertEqual(response_save.status_code, 302)
+        self.assertEqual(Question.objects.count(), 2)
+        self.assertEqual(set(Question.objects.values_list("text", flat=True)), {"Explain oxidation.", "Explain reduction."})
+        self.assertNotIn("question_create_batch_v1", self.client.session)
