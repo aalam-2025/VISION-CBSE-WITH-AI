@@ -34,7 +34,7 @@
           <a href="{% url 'announcements' %}" class="nav-link">◉ <span>Notice board</span></a>
           <a href="{% url 'notification_list' %}" class="nav-link">♢ <span>Notifications{% if unread_notification_count %}<i class="count-badge">{{ unread_notification_count }}</i>{% endif %}</span></a>
           <a href="{% url 'profile_settings' %}" class="nav-link">⚙ <span>My profile</span></a>
-          {% if request.user.role == 'OWNER' %}<div class="sidebar-label sub-label">OWNER CONTROL</div><a href="{% url 'settings' %}" class="nav-link">✧ <span>Website settings</span></a><a href="{% url 'technical_errors' %}" class="nav-link">⚠ <span>Technical errors</span></a><a href="{% url 'manual_backup' %}" class="nav-link">⇩ <span>Manual backup</span></a>{% endif %}
+          {% if request.user.role == 'OWNER' %}<div class="sidebar-label sub-label">OWNER CONTROL</div><a href="{% url 'profile_arrangement' %}" class="nav-link">↕ <span>Arrange profile cards</span></a><a href="{% url 'settings' %}" class="nav-link">✧ <span>Website settings</span></a><a href="{% url 'technical_errors' %}" class="nav-link">⚠ <span>Technical errors</span></a><a href="{% url 'manual_backup' %}" class="nav-link">⇩ <span>Manual backup</span></a>{% endif %}
         </nav>
       {% else %}
         <nav class="side-nav"><a href="{% url 'site_entry' %}" class="nav-link">◈ <span>Website access</span></a></nav>

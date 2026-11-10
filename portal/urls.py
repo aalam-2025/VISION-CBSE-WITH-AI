@@ -18,6 +18,7 @@ urlpatterns = [
     path("users/create/", views.user_create, name="user_create"),
     path("users/<int:pk>/", views.user_update, name="user_update"),
     path("users/<int:pk>/picture/", views.profile_picture_manage, name="profile_picture_manage"),
+    path("owner/profile-arrangement/", views.profile_arrangement, name="profile_arrangement"),
     path("owner/settings/", views.settings_view, name="settings"),
     path("owner/technical-errors/", views.technical_errors, name="technical_errors"),
     path("questions/", views.question_list, name="question_list"),

@@ -56,6 +56,9 @@ class SiteConfiguration(models.Model):
     require_number = models.BooleanField(default=False)
     require_special = models.BooleanField(default=False)
     maintenance_mode = models.BooleanField(default=False)
+    # Owner-controlled ordering for the common profile-selection page.
+    # Stores active User primary keys in the order they should be displayed.
+    profile_card_order = models.JSONField(default=list, blank=True)
     maintenance_message = models.CharField(max_length=500, default="VISION CBSE WITH AI is undergoing maintenance. Please try again later.")
     allow_active_exams_during_maintenance = models.BooleanField(default=True)
     site_logo = models.ImageField(upload_to="branding/", blank=True, null=True)

@@ -116,3 +116,72 @@ class AuthenticationPolicyTests(TestCase):
         user.refresh_from_db()
         self.assertTrue(user.is_staff)
         self.assertFalse(user.is_superuser)
+
+
+class ProfileCardArrangementTests(TestCase):
+    def setUp(self):
+        from .models import SiteConfiguration
+        self.owner = User.objects.create_user(
+            username="aman", password="Test-owner-password-123",
+            display_name="Aman Alam", role="OWNER"
+        )
+        self.fatima = User.objects.create_user(
+            username="fatima", password="Test-student-password-123",
+            display_name="Fatima Ambreen", role="STUDENT"
+        )
+        self.sabreen = User.objects.create_user(
+            username="sabreen", password="Test-student-password-123",
+            display_name="Sabreen Jabeen", role="STUDENT"
+        )
+        self.config = SiteConfiguration.current()
+        session = self.client.session
+        session["site_gate_ok"] = True
+        session.save()
+
+    def test_saved_order_is_used_on_common_profile_page(self):
+        from django.urls import reverse
+        self.config.profile_card_order = [self.sabreen.pk, self.owner.pk, self.fatima.pk]
+        self.config.save(update_fields=["profile_card_order", "updated_at"])
+        response = self.client.get(reverse("profile_select"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertLess(content.index("Sabreen Jabeen"), content.index("Aman Alam"))
+        self.assertLess(content.index("Aman Alam"), content.index("Fatima Ambreen"))
+
+    def test_owner_can_save_profile_order(self):
+        import json
+        from django.urls import reverse
+        self.client.force_login(self.owner)
+        session = self.client.session
+        session["site_gate_ok"] = True
+        session.save()
+        order = [self.sabreen.pk, self.fatima.pk, self.owner.pk]
+        response = self.client.post(reverse("profile_arrangement"), {"profile_order": json.dumps(order)})
+        self.assertEqual(response.status_code, 302)
+        self.config.refresh_from_db()
+        self.assertEqual(self.config.profile_card_order, order)
+
+    def test_student_cannot_change_profile_order(self):
+        import json
+        from django.urls import reverse
+        self.client.force_login(self.fatima)
+        session = self.client.session
+        session["site_gate_ok"] = True
+        session.save()
+        order = [self.sabreen.pk, self.fatima.pk, self.owner.pk]
+        response = self.client.post(reverse("profile_arrangement"), {"profile_order": json.dumps(order)})
+        self.assertEqual(response.status_code, 302)
+        self.config.refresh_from_db()
+        self.assertEqual(self.config.profile_card_order, [])
+
+    def test_invalid_or_incomplete_order_is_rejected(self):
+        import json
+        from django.urls import reverse
+        self.client.force_login(self.owner)
+        session = self.client.session
+        session["site_gate_ok"] = True
+        session.save()
+        response = self.client.post(reverse("profile_arrangement"), {"profile_order": json.dumps([self.owner.pk])})
+        self.assertEqual(response.status_code, 302)
+        self.config.refresh_from_db()
+        self.assertEqual(self.config.profile_card_order, [])

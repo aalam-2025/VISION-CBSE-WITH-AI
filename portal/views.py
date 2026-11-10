@@ -125,8 +125,31 @@ def logout_view(request):
     messages.success(request, "You have been logged out of your portal.")
     return redirect("profile_select")
 
+def _profile_users_in_saved_order():
+    """Return active profiles in the Owner's saved global display order."""
+    users = list(User.objects.filter(is_active=True).order_by("role", "display_name", "pk"))
+    config = SiteConfiguration.current()
+    by_id = {user.pk: user for user in users}
+    ordered = []
+    seen = set()
+
+    saved_order = config.profile_card_order if isinstance(config.profile_card_order, list) else []
+    for raw_id in saved_order:
+        try:
+            profile_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if profile_id in by_id and profile_id not in seen:
+            ordered.append(by_id[profile_id])
+            seen.add(profile_id)
+
+    # Newly created profiles are appended in the normal default order.
+    ordered.extend(user for user in users if user.pk not in seen)
+    return ordered
+
+
 def profile_select(request):
-    users = User.objects.filter(is_active=True).order_by("role", "display_name")
+    users = _profile_users_in_saved_order()
     selected = None
     form = ProfilePasswordForm()
     if request.method == "POST":
@@ -148,6 +171,39 @@ def profile_select(request):
                 locked, until = is_throttled(key)
                 messages.error(request, _login_lock_message(until) if locked else "Incorrect individual portal password.")
     return render(request, "portal/profile_select.html", {"profiles": users, "selected": selected, "form": form})
+
+@owner_required
+def profile_arrangement(request):
+    """Let only the Owner save the order used by the public profile selector."""
+    config = SiteConfiguration.current()
+    profiles = _profile_users_in_saved_order()
+
+    if request.method == "POST":
+        raw_order = request.POST.get("profile_order", "")
+        try:
+            submitted_order = json.loads(raw_order)
+            if not isinstance(submitted_order, list):
+                raise ValueError("The profile order must be a list.")
+            order = [int(item) for item in submitted_order]
+        except (TypeError, ValueError, json.JSONDecodeError):
+            messages.error(request, "The profile order could not be read. Please arrange the cards again.")
+            return redirect("profile_arrangement")
+
+        active_ids = set(User.objects.filter(is_active=True).values_list("pk", flat=True))
+        if len(order) != len(set(order)) or set(order) != active_ids:
+            messages.error(request, "The arrangement was not saved because the profile list changed. Refresh and try again.")
+            return redirect("profile_arrangement")
+
+        config.profile_card_order = order
+        config.save(update_fields=["profile_card_order", "updated_at"])
+        messages.success(request, "Profile card arrangement saved. Everyone will now see this order.")
+        return redirect("profile_arrangement")
+
+    return render(request, "portal/profile_arrangement.html", {
+        "profiles": profiles,
+        "profile_order_json": json.dumps([profile.pk for profile in profiles]),
+    })
+
 
 @login_required
 def dashboard(request):

@@ -26,10 +26,8 @@ def throttle_key(kind, identity, ip=""):
 
 def is_throttled(key):
     obj = LoginThrottle.objects.filter(key=key).first()
-
     if obj is None:
         return False, None
-
     return obj.is_locked, obj.locked_until
 
 def register_failed_login(key):
