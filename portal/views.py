@@ -147,6 +147,15 @@ def find_likely_duplicate_question(text, exclude_pk=None):
 def client_ip(request):
     return request.META.get("REMOTE_ADDR", "unknown")[:60]
 
+
+def decimal_value(value, default=Decimal("0")):
+    """Convert model/config values to a finite Decimal without raising."""
+    try:
+        parsed = Decimal(str(value if value is not None else default))
+        return parsed if parsed.is_finite() else default
+    except (InvalidOperation, TypeError, ValueError):
+        return default
+
 def _login_lock_message(until):
     if until: return f"Too many incorrect attempts. Try again after {timezone.localtime(until).strftime('%I:%M %p')}."
     return "Too many incorrect attempts. Please try again after 15 minutes."
@@ -943,17 +952,46 @@ def exam_attempt(request, pk):
 @student_required
 @require_POST
 def answer_save(request, pk):
-    attempt = get_object_or_404(ExamAttempt, pk=pk, student=request.user, status="IN_PROGRESS")
+    # Find the student's attempt first, then report a completed attempt as a
+    # normal conflict (409). Filtering by status in get_object_or_404 caused
+    # harmless late autosaves to be recorded as technical 404 errors.
+    attempt = get_object_or_404(ExamAttempt, pk=pk, student=request.user)
+    if attempt.status != "IN_PROGRESS":
+        return JsonResponse({
+            "ok": False,
+            "submitted": True,
+            "message": "This examination has already been submitted. Your answers can no longer be changed.",
+        }, status=409)
     if attempt.remaining_seconds <= 0:
         submit_attempt(attempt)
+        request.session.pop("active_exam_id", None)
         return JsonResponse({"ok": False, "submitted": True, "message": "Time expired; your attempt was submitted."}, status=409)
-    try: data = json.loads(request.body.decode("utf-8"))
-    except Exception: return JsonResponse({"ok": False, "message": "Invalid request."}, status=400)
-    answer = get_object_or_404(ExamAnswer, attempt=attempt, question_id=data.get("question_id"))
-    if "answer" in data: answer.answer = data["answer"]
-    if "is_review" in data: answer.is_review = bool(data["is_review"])
+
+    try:
+        data = json.loads(request.body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return JsonResponse({"ok": False, "message": "Invalid request body."}, status=400)
+    if not isinstance(data, dict):
+        return JsonResponse({"ok": False, "message": "Invalid answer data."}, status=400)
+    try:
+        question_id = int(data.get("question_id"))
+    except (TypeError, ValueError):
+        return JsonResponse({"ok": False, "message": "A valid question ID is required."}, status=400)
+
+    answer = attempt.answers.filter(question_id=question_id).first()
+    if answer is None:
+        return JsonResponse({"ok": False, "message": "That question is not part of this examination attempt."}, status=400)
+
+    if "answer" in data:
+        answer.answer = data["answer"]
+    if "is_review" in data:
+        answer.is_review = bool(data["is_review"])
     answer.visited = True
-    answer.time_spent_seconds = max(answer.time_spent_seconds, int(data.get("time_spent_seconds", 0) or 0))
+    try:
+        time_spent = max(0, int(data.get("time_spent_seconds", 0) or 0))
+    except (TypeError, ValueError):
+        time_spent = 0
+    answer.time_spent_seconds = max(answer.time_spent_seconds, time_spent)
     answer.save()
     return JsonResponse({"ok": True, "saved_at": timezone.localtime(answer.updated_at).strftime("%H:%M:%S"), "remaining": attempt.remaining_seconds})
 

@@ -14,6 +14,9 @@
   let seconds = Number(timerBox?.dataset.seconds || 0);
   let elapsedOnQuestion = 0;
   let syncTimer = null;
+  let attemptClosed = false;
+  let clock = null;
+  let autosaveInterval = null;
   const setStatus = (text, cls='') => { if (state) { state.textContent = text; state.className = 'save-state ' + cls; } };
   const parseAnswer = panel => {
     const id = panel.dataset.questionId;
@@ -45,7 +48,18 @@
     btn.classList.add(hasAnswer(answer) ? 'answered' : 'unanswered');
     if (panel.dataset.marked === 'true') btn.classList.add('review'); else btn.classList.remove('review');
   };
+  const stopAfterSubmission = () => {
+    if (attemptClosed) return;
+    attemptClosed = true;
+    if (clock) clearInterval(clock);
+    if (autosaveInterval) clearInterval(autosaveInterval);
+    clearTimeout(syncTimer);
+    panels.forEach(panel => localStorage.removeItem(`vision-attempt-${attemptId}-${panel.dataset.questionId}`));
+    setStatus('● Examination already submitted. Opening the result page…','success');
+    setTimeout(() => window.location.reload(), 250);
+  };
   const collectAndSave = async (panel, keepalive=false) => {
+    if (attemptClosed) return false;
     const payload = {question_id:Number(panel.dataset.questionId), answer:parseAnswer(panel), is_review:panel.dataset.marked==='true', time_spent_seconds:elapsedOnQuestion};
     localStorage.setItem(`vision-attempt-${attemptId}-${payload.question_id}`, JSON.stringify(payload));
     setStatus('● Saving…','saving');
@@ -53,7 +67,11 @@
     try {
       const response = await fetch(saveUrl, {method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':csrf}, body:JSON.stringify(payload), credentials:'same-origin', keepalive});
       const data = await response.json();
-      if (!response.ok) { setStatus(data.message || '● Save failed','error'); if (data.submitted) location.reload(); return false; }
+      if (!response.ok) {
+        if (data.submitted || response.status === 409) stopAfterSubmission();
+        else setStatus(data.message || '● Save failed','error');
+        return false;
+      }
       localStorage.removeItem(`vision-attempt-${attemptId}-${payload.question_id}`);
       setStatus('● Saved','success'); refreshPalette(panel,true); return true;
     } catch (_) { setStatus('● Save failed · queued locally','error'); return false; }
@@ -108,6 +126,7 @@
   };
   document.getElementById('submitExam')?.addEventListener('click',submit);
   const tick = () => {
+    if (attemptClosed) return;
     seconds = Math.max(0,seconds-1);
     const m=String(Math.floor(seconds/60)).padStart(2,'0'), s=String(seconds%60).padStart(2,'0');
     if(timerText) timerText.textContent=`${m}:${s}`;
@@ -121,9 +140,9 @@
       });
     }
   };
-  const clock=setInterval(tick,1000);
-  setInterval(()=>{elapsedOnQuestion+=15;collectAndSave(panels[current]);},15000);
-  window.addEventListener('online',()=>{setStatus('● Reconnecting…','saving');panels.forEach(p=>{const key=`vision-attempt-${attemptId}-${p.dataset.questionId}`;if(localStorage.getItem(key)){try{const data=JSON.parse(localStorage.getItem(key));fetch(saveUrl,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(data),credentials:'same-origin'}).then(r=>{if(r.ok)localStorage.removeItem(key);});}catch(_){}}});});
-  window.addEventListener('beforeunload',()=>{const panel=panels[current];if(panel){const payload={question_id:Number(panel.dataset.questionId),answer:parseAnswer(panel),is_review:panel.dataset.marked==='true',time_spent_seconds:elapsedOnQuestion};localStorage.setItem(`vision-attempt-${attemptId}-${payload.question_id}`,JSON.stringify(payload));}});
+  clock=setInterval(tick,1000);
+  autosaveInterval=setInterval(()=>{if (!attemptClosed) { elapsedOnQuestion+=15; collectAndSave(panels[current]); }},15000);
+  window.addEventListener('online',()=>{if (attemptClosed) return; setStatus('● Reconnecting…','saving');panels.forEach(p=>{const key=`vision-attempt-${attemptId}-${p.dataset.questionId}`;if(localStorage.getItem(key)){try{const data=JSON.parse(localStorage.getItem(key));fetch(saveUrl,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(data),credentials:'same-origin'}).then(r=>{if(r.ok)localStorage.removeItem(key);});}catch(_){}}});});
+  window.addEventListener('beforeunload',()=>{if (attemptClosed) return; const panel=panels[current];if(panel){const payload={question_id:Number(panel.dataset.questionId),answer:parseAnswer(panel),is_review:panel.dataset.marked==='true',time_spent_seconds:elapsedOnQuestion};localStorage.setItem(`vision-attempt-${attemptId}-${payload.question_id}`,JSON.stringify(payload));}});
   restoreLocal(); panels.forEach(refreshPalette); show(0); tick();
 })();
