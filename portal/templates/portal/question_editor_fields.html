@@ -1,0 +1,53 @@
+{% if form.non_field_errors %}<div class="notice danger">{{ form.non_field_errors }}</div>{% endif %}
+<div class="question-editor-section">
+  <div class="section-heading"><span class="section-index">01</span><div><h2>Question category</h2><p>Start with the broad format. You can change it before saving.</p></div></div>
+  <div class="question-category-grid" id="questionCategoryCards">
+    <button type="button" class="question-category-card" data-category="objective"><span class="category-icon">☑</span><strong>Objective</strong><small>MCQ, assertion–reason, matching and more</small></button>
+    <button type="button" class="question-category-card" data-category="written"><span class="category-icon">✎</span><strong>Written answers</strong><small>One-word, very short, short and long</small></button>
+    <button type="button" class="question-category-card" data-category="competency"><span class="category-icon">▤</span><strong>Competency-based</strong><small>Case, source, data and diagram</small></button>
+    <button type="button" class="question-category-card" data-category="mathematical"><span class="category-icon">∑</span><strong>Mathematical</strong><small>Numerical, expressions and stepwise work</small></button>
+  </div>
+  <div class="question-type-picker"><div class="question-type-picker-label">Choose a question type</div><div class="question-type-grid" id="questionTypeCards"></div></div>
+  {{ form.question_type }}
+  {% if form.question_type.errors %}<div class="field-errors">{{ form.question_type.errors }}</div>{% endif %}
+</div>
+<div class="question-editor-section">
+  <div class="section-heading"><span class="section-index">02</span><div><h2>Question details</h2><p>Add the subject, question text and any supporting material.</p></div></div>
+  <div class="editor-field-grid">
+    {% if form.subject %}
+      <div class="editor-field"><label for="{{ form.subject.id_for_label }}">Subject</label>{{ form.subject }}{{ form.subject.errors }}</div>
+      <div class="editor-field"><label for="{{ form.class_name.id_for_label }}">Class</label>{{ form.class_name }}{{ form.class_name.errors }}</div>
+      <div class="editor-field"><label for="{{ form.chapter.id_for_label }}">Chapter</label>{{ form.chapter }}{{ form.chapter.errors }}</div>
+      <div class="editor-field"><label for="{{ form.topic.id_for_label }}">Topic</label>{{ form.topic }}{{ form.topic.errors }}</div>
+    {% else %}
+      <div class="editor-field"><label for="{{ form.section.id_for_label }}">Examination section</label>{{ form.section }}{{ form.section.errors }}</div>
+    {% endif %}
+    <div class="editor-field full-width"><label for="{{ form.text.id_for_label }}" id="questionPromptLabel">Question / prompt</label>{{ form.text }}<small id="questionPromptHelp">Write the exact instruction students will read.</small>{{ form.text.errors }}</div>
+    <div class="editor-field full-width" id="passageField"><label for="{{ form.passage.id_for_label }}">Passage / case / source material</label>{{ form.passage }}<small>Use this for case-based, source-based or comprehension-style questions.</small>{{ form.passage.errors }}</div>
+    <div class="editor-field" id="imageField"><label for="{{ form.image.id_for_label }}">Question image / diagram</label>{{ form.image }}<small>PNG, JPG or WebP.</small>{{ form.image.errors }}{% if form.instance.image %}<small>Current image: {{ form.instance.image.name }}</small>{% endif %}</div>
+    <div class="editor-field" id="caseGroupField"><label for="{{ form.case_group.id_for_label }}">Linked case / source group</label>{{ form.case_group }}<small>Use exactly the same group name and supporting material for every related sub-question.</small>{{ form.case_group.errors }}</div>
+  </div>
+</div>
+<div class="question-editor-section">
+  <div class="section-heading"><span class="section-index">03</span><div><h2>Type-specific answer builder</h2><p>These controls are tailored to the question type selected above.</p></div></div>
+  <div class="type-specific-editor" id="typeSpecificEditor" aria-live="polite"></div>
+  <div class="question-student-preview" id="questionStudentPreview">
+    <div class="preview-heading"><div><span class="eyebrow">LIVE STUDENT PREVIEW</span><h3>How students will see this question</h3></div><span class="status-pill">Preview</span></div>
+    <div id="questionPreviewContent" class="question-preview-content"></div>
+  </div>
+  {{ form.options_json }}{{ form.correct_answer_json }}{{ form.question_data_json }}
+  {% for field in form %}{% if field.name == 'options_json' or field.name == 'correct_answer_json' or field.name == 'question_data_json' %}{% if field.errors %}<div class="field-errors">{{ field.errors }}</div>{% endif %}{% endif %}{% endfor %}
+</div>
+<div class="question-editor-section">
+  <details class="advanced-question-settings">
+    <summary><span><b>04 · Marks and evaluation</b><small>Scoring rules for this question</small></span><span class="summary-chevron">⌄</span></summary>
+    <div class="editor-field-grid marks-grid">
+      <div class="editor-field"><label for="{{ form.marks.id_for_label }}">Maximum marks</label>{{ form.marks }}{{ form.marks.errors }}</div>
+      <div class="editor-field" id="negativeMarksField"><label for="{{ form.negative_marks.id_for_label }}">Negative marks for a wrong attempted answer</label>{{ form.negative_marks }}{{ form.negative_marks.errors }}</div>
+      <div class="editor-field" id="multiScoringFields"><label for="{{ form.positive_per_correct_option.id_for_label }}">Marks per correct option</label>{{ form.positive_per_correct_option }}{{ form.positive_per_correct_option.errors }}<label for="{{ form.deduction_per_wrong_option.id_for_label }}">Deduction per wrong option</label>{{ form.deduction_per_wrong_option }}{{ form.deduction_per_wrong_option.errors }}</div>
+      <div class="editor-field" id="evaluationModeField"><label for="{{ form.evaluation_mode.id_for_label }}">Evaluation mode</label>{{ form.evaluation_mode }}{{ form.evaluation_mode.errors }}<small>{{ form.evaluation_mode.help_text }}</small></div>
+      <div class="editor-field" id="manualEvaluationNote" hidden><b>Manual evaluation</b><small>This answer format requires examiner review. The student response will be saved for marking.</small></div>
+      <div class="editor-field" id="numericalToleranceField"><label for="{{ form.numerical_tolerance.id_for_label }}">Accepted numerical tolerance</label>{{ form.numerical_tolerance }}{{ form.numerical_tolerance.errors }}</div>
+    </div>
+  </details>
+</div>

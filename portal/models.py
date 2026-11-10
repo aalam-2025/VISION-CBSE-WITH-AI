@@ -6,11 +6,28 @@ from django.utils import timezone
 
 ROLE_CHOICES = [("OWNER", "Owner"), ("ADMIN", "Creator/Admin"), ("STUDENT", "Student")]
 QUESTION_TYPES = [
-    ("SINGLE_MCQ", "Single-correct MCQ"), ("MULTI_MCQ", "Multiple-correct MCQ"),
-    ("ASSERTION_REASON", "Assertion and Reason"), ("VERY_SHORT", "Very Short Answer"),
-    ("SHORT", "Short Answer"), ("LONG", "Long Answer"), ("FILL_BLANK", "Fill in the Blanks"),
-    ("TRUE_FALSE", "True/False"), ("ONE_WORD", "One-word Answer"),
-    ("NUMERICAL", "Numerical and Mathematical"), ("CUSTOM", "Other customised format"),
+    # Objective response formats
+    ("SINGLE_MCQ", "Single-correct MCQ"),
+    ("MULTI_MCQ", "Multiple-correct MCQ"),
+    ("ASSERTION_REASON", "Assertion and Reason"),
+    ("TRUE_FALSE", "True / False"),
+    ("MATCH_COLUMNS", "Match the Columns"),
+    ("FILL_BLANK", "Fill in the Blanks"),
+    # Written response formats
+    ("ONE_WORD", "One-word Answer"),
+    ("VERY_SHORT", "Very Short Answer"),
+    ("SHORT", "Short Answer"),
+    ("LONG", "Long Answer"),
+    # Competency / stimulus based formats
+    ("CASE_BASED", "Case-based Question"),
+    ("SOURCE_BASED", "Source-based Question"),
+    ("DATA_INTERPRETATION", "Data Interpretation"),
+    ("DIAGRAM_BASED", "Diagram-based Question"),
+    # Mathematical / flexible formats
+    ("NUMERICAL", "Numerical Answer"),
+    ("MATH_EXPRESSION", "Mathematical Expression"),
+    ("STEPWISE", "Stepwise Solution"),
+    ("CUSTOM", "Custom / Manually Evaluated"),
 ]
 EVALUATION_CHOICES = [("AUTO", "Automatic"), ("MANUAL", "Manual")]
 
@@ -134,6 +151,8 @@ class Question(models.Model):
     image = models.ImageField(upload_to="question-images/", blank=True, null=True)
     options = models.JSONField(default=list, blank=True)
     correct_answer = models.JSONField(default=dict, blank=True)
+    question_data = models.JSONField(default=dict, blank=True)
+    case_group = models.CharField(max_length=80, blank=True)
     marks = models.DecimalField(max_digits=7, decimal_places=2, default=1)
     negative_marks = models.DecimalField(max_digits=7, decimal_places=2, default=0)
     positive_per_correct_option = models.DecimalField(max_digits=7, decimal_places=2, default=0)
@@ -146,6 +165,12 @@ class Question(models.Model):
 
     class Meta:
         ordering = ["subject", "chapter", "topic", "id"]
+
+    @property
+    def answer_type(self):
+        if self.question_type in {"CASE_BASED", "SOURCE_BASED", "DATA_INTERPRETATION", "DIAGRAM_BASED"}:
+            return (self.question_data or {}).get("response_type", "SHORT")
+        return self.question_type
 
     def __str__(self): return self.text[:90]
 
@@ -207,6 +232,7 @@ class ExamQuestion(models.Model):
     image = models.ImageField(upload_to="exam-images/", blank=True, null=True)
     options = models.JSONField(default=list, blank=True)
     correct_answer = models.JSONField(default=dict, blank=True)
+    question_data = models.JSONField(default=dict, blank=True)
     marks = models.DecimalField(max_digits=7, decimal_places=2, default=1)
     negative_marks = models.DecimalField(max_digits=7, decimal_places=2, default=0)
     positive_per_correct_option = models.DecimalField(max_digits=7, decimal_places=2, default=0)
@@ -214,6 +240,12 @@ class ExamQuestion(models.Model):
     evaluation_mode = models.CharField(max_length=8, choices=EVALUATION_CHOICES, default="AUTO")
     numerical_tolerance = models.DecimalField(max_digits=12, decimal_places=5, default=0)
     case_group = models.CharField(max_length=80, blank=True)
+
+    @property
+    def answer_type(self):
+        if self.question_type in {"CASE_BASED", "SOURCE_BASED", "DATA_INTERPRETATION", "DIAGRAM_BASED"}:
+            return (self.question_data or {}).get("response_type", "SHORT")
+        return self.question_type
 
     class Meta: ordering = ["order", "id"]
 

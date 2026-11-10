@@ -395,12 +395,15 @@ def question_list(request):
     for field in ["subject", "class_name", "chapter", "topic"]:
         val = request.GET.get(field, "").strip()
         if val: qs = qs.filter(**{f"{field}__icontains": val})
-    if q: qs = qs.filter(text__icontains=q)
+    if q: qs = qs.filter(Q(text__icontains=q) | Q(passage__icontains=q))
+    type_filter = request.GET.get("question_type", "").strip()
+    if type_filter in dict(Question._meta.get_field("question_type").choices):
+        qs = qs.filter(question_type=type_filter)
     sort = request.GET.get("sort", "subject")
     if sort not in {"subject", "-subject", "chapter", "-chapter", "topic", "-topic", "-updated_at", "-created_at"}: sort = "subject"
     qs = qs.order_by(sort, "id")
     page = Paginator(qs, 25).get_page(request.GET.get("page"))
-    return render(request, "portal/question_list.html", {"page": page, "filters": request.GET, "sort": sort})
+    return render(request, "portal/question_list.html", {"page": page, "filters": request.GET, "sort": sort, "question_types": Question._meta.get_field("question_type").choices, "type_filter": type_filter})
 
 @creator_required
 def question_create(request):
@@ -411,16 +414,19 @@ def question_create(request):
             duplicate = find_likely_duplicate_question(text)
             if duplicate and request.POST.get("keep_duplicate") != "yes":
                 messages.warning(request, "A likely duplicate question already exists. Review it, then choose whether to save another copy.")
-                return render(request, "portal/form_page.html", {"form": form, "title": "Add Question", "submit_label": "Save question", "duplicate": duplicate})
-            q = form.save(commit=False); q.created_by = request.user; q.save()
+                return render(request, "portal/question_editor.html", {"form": form, "title": "Create custom question", "submit_label": "Save question", "duplicate": duplicate})
+            q = form.save(commit=False)
+            q.created_by = request.user
+            q.save()
             messages.success(request, "Question saved in the shared Question Bank.")
             uploaded = request.FILES.get("image")
             if uploaded:
                 _allowed, upload_warning = upload_is_allowed(uploaded.size)
                 if upload_warning: messages.warning(request, upload_warning)
             return redirect("question_list")
-    else: form = QuestionForm()
-    return render(request, "portal/form_page.html", {"form": form, "title": "Add Question", "submit_label": "Save question"})
+    else:
+        form = QuestionForm(initial={"question_type": "SINGLE_MCQ", "marks": 1, "negative_marks": 0})
+    return render(request, "portal/question_editor.html", {"form": form, "title": "Create custom question", "submit_label": "Save question"})
 
 @creator_required
 def question_update(request, pk):
@@ -434,11 +440,12 @@ def question_update(request, pk):
                 _copy_question_fields(q, copy)
             messages.success(request, "Question updated. Draft copies were synchronised; published versions are unchanged.")
             return redirect("question_list")
-    else: form = QuestionForm(instance=q)
-    return render(request, "portal/form_page.html", {"form": form, "title": "Edit Question", "submit_label": "Update question"})
+    else:
+        form = QuestionForm(instance=q)
+    return render(request, "portal/question_editor.html", {"form": form, "title": "Edit question", "submit_label": "Update question"})
 
 def _copy_question_fields(q, copy):
-    for field in ["question_type", "text", "passage", "image", "options", "correct_answer", "marks", "negative_marks", "positive_per_correct_option", "deduction_per_wrong_option", "evaluation_mode", "numerical_tolerance"]:
+    for field in ["question_type", "text", "passage", "image", "options", "correct_answer", "question_data", "case_group", "marks", "negative_marks", "positive_per_correct_option", "deduction_per_wrong_option", "evaluation_mode", "numerical_tolerance"]:
         setattr(copy, field, getattr(q, field))
     copy.save()
 
@@ -476,25 +483,52 @@ def import_preview(request, pk):
         try:
             data = json.loads(request.POST.get("preview_json", "[]"))
             if not isinstance(data, list) or len(data) > 500: raise ValueError("Preview must be a list of at most 500 questions.")
-            for row in data:
-                text = str(row.get("text", "")).strip()
-                if not text: continue
-                options = row.get("options", [])
-                correct = row.get("correct_answer", {})
-                if isinstance(options, str): options = json.loads(options or "[]")
-                if isinstance(correct, str): correct = json.loads(correct or "{}")
-                q = Question.objects.create(
-                    subject=str(row.get("subject", "Imported"))[:100] or "Imported",
-                    class_name=str(row.get("class_name", ""))[:40], chapter=str(row.get("chapter", ""))[:120], topic=str(row.get("topic", ""))[:120],
-                    question_type=row.get("question_type", "CUSTOM") if row.get("question_type", "CUSTOM") in dict(Question._meta.get_field("question_type").choices) else "CUSTOM",
-                    text=text, options=options if isinstance(options, list) else [], correct_answer=correct if isinstance(correct, (dict,list)) else {},
-                    marks=Decimal(str(row.get("marks", 1))), created_by=request.user,
-                )
+            with transaction.atomic():
+                for row in data:
+                    if not isinstance(row, dict):
+                        raise ValueError("Every imported question must be an object.")
+                    text = str(row.get("text", "")).strip()
+                    if not text: continue
+                    options = row.get("options", [])
+                    correct = row.get("correct_answer", {})
+                    question_data = row.get("question_data", {})
+                    if isinstance(options, str): options = json.loads(options or "[]")
+                    if isinstance(correct, str): correct = json.loads(correct or "{}")
+                    if isinstance(question_data, str): question_data = json.loads(question_data or "{}")
+                    if not isinstance(options, list) or not isinstance(correct, (dict, list)) or not isinstance(question_data, dict):
+                        raise ValueError("Options must be a list, the answer key must be an object or list, and question_data must be an object.")
+                    question_type = row.get("question_type", "CUSTOM")
+                    if question_type not in dict(Question._meta.get_field("question_type").choices): question_type = "CUSTOM"
+                    form_data = {
+                        "subject": str(row.get("subject", "Imported"))[:100] or "Imported",
+                        "class_name": str(row.get("class_name", ""))[:40],
+                        "chapter": str(row.get("chapter", ""))[:120],
+                        "topic": str(row.get("topic", ""))[:120],
+                        "question_type": question_type,
+                        "text": text,
+                        "passage": str(row.get("passage", "")),
+                        "case_group": str(row.get("case_group", ""))[:80],
+                        "marks": str(row.get("marks", 1)),
+                        "negative_marks": str(row.get("negative_marks", 0)),
+                        "positive_per_correct_option": str(row.get("positive_per_correct_option", 0)),
+                        "deduction_per_wrong_option": str(row.get("deduction_per_wrong_option", 0)),
+                        "evaluation_mode": row.get("evaluation_mode", "AUTO"),
+                        "numerical_tolerance": str(row.get("numerical_tolerance", 0)),
+                        "options_json": json.dumps(options, ensure_ascii=False),
+                        "correct_answer_json": json.dumps(correct, ensure_ascii=False),
+                        "question_data_json": json.dumps(question_data, ensure_ascii=False),
+                    }
+                    form = QuestionForm(form_data)
+                    if not form.is_valid():
+                        raise ValueError(f"Question '{text[:80]}' needs correction: {form.errors.as_text()}")
+                    question = form.save(commit=False)
+                    question.created_by = request.user
+                    question.save()
             batch.status = "IMPORTED"; batch.save(update_fields=["status"])
-            messages.success(request, "Reviewed questions were added to the shared Question Bank.")
+            messages.success(request, "Reviewed questions were validated and added to the shared Question Bank.")
             return redirect("question_list")
         except Exception as exc:
-            messages.error(request, f"Please correct the preview JSON: {exc}")
+            messages.error(request, f"Please correct the preview data before importing: {exc}")
     return render(request, "portal/import_preview.html", {"batch": batch, "preview_json": json.dumps(batch.preview_items, ensure_ascii=False, indent=2)})
 
 @creator_required
@@ -541,7 +575,7 @@ def exam_add_question(request, pk):
             q = get_object_or_404(Question, pk=request.POST.get("question_id"))
             ExamQuestion.objects.create(exam=exam, source_question=q, order=exam.questions.count(), section=request.POST.get("section", ""),
                 question_type=q.question_type, text=q.text, passage=q.passage, image=q.image, options=q.options, correct_answer=q.correct_answer,
-                marks=q.marks, negative_marks=q.negative_marks, positive_per_correct_option=q.positive_per_correct_option,
+                question_data=q.question_data, case_group=q.case_group, marks=q.marks, negative_marks=q.negative_marks, positive_per_correct_option=q.positive_per_correct_option,
                 deduction_per_wrong_option=q.deduction_per_wrong_option, evaluation_mode=q.evaluation_mode, numerical_tolerance=q.numerical_tolerance)
             messages.success(request, "Question copied into the exam draft.")
             return redirect("exam_detail", pk=pk)
@@ -559,7 +593,7 @@ def exam_add_question(request, pk):
                 return redirect("exam_add_question", pk=pk)
             chosen = random.sample(candidates, min(quantity, len(candidates)))
             request.session[session_key] = [q.pk for q in chosen]
-            return render(request, "portal/exam_add_question.html", {"exam": exam, "form": AddExamQuestionForm(), "bank": Question.objects.all().order_by("subject", "chapter")[:200], "auto_selected": chosen})
+            return render(request, "portal/exam_add_question.html", {"exam": exam, "form": AddExamQuestionForm(initial={"question_type": "SINGLE_MCQ", "marks": 1}), "bank": Question.objects.all().order_by("subject", "chapter")[:200], "auto_selected": chosen})
         if action == "confirm_auto":
             chosen_ids = request.POST.getlist("question_ids")
             chosen = list(Question.objects.filter(pk__in=chosen_ids))
@@ -572,7 +606,7 @@ def exam_add_question(request, pk):
             for q in chosen:
                 ExamQuestion.objects.create(exam=exam, source_question=q, order=exam.questions.count(),
                     question_type=q.question_type, text=q.text, passage=q.passage, image=q.image, options=q.options,
-                    correct_answer=q.correct_answer, marks=q.marks, negative_marks=q.negative_marks,
+                    correct_answer=q.correct_answer, question_data=q.question_data, case_group=q.case_group, marks=q.marks, negative_marks=q.negative_marks,
                     positive_per_correct_option=q.positive_per_correct_option, deduction_per_wrong_option=q.deduction_per_wrong_option,
                     evaluation_mode=q.evaluation_mode, numerical_tolerance=q.numerical_tolerance)
             request.session.pop(session_key, None)
@@ -581,12 +615,12 @@ def exam_add_question(request, pk):
         if action == "cancel_auto":
             request.session.pop(session_key, None)
             return redirect("exam_add_question", pk=pk)
-        form = AddExamQuestionForm(request.POST)
+        form = AddExamQuestionForm(request.POST, request.FILES)
         if form.is_valid():
             q = form.save(commit=False); q.exam = exam; q.order = exam.questions.count(); q.save()
             messages.success(request, "Question added to the examination.")
             return redirect("exam_detail", pk=pk)
-    else: form = AddExamQuestionForm()
+    else: form = AddExamQuestionForm(initial={"question_type": "SINGLE_MCQ", "marks": 1})
     bank = Question.objects.all().order_by("subject", "chapter")[:200]
     preview_ids = request.session.get(session_key, [])
     auto_selected = list(Question.objects.filter(pk__in=preview_ids)) if preview_ids else []
@@ -666,7 +700,7 @@ def exam_new_version(request, pk):
         ExamQuestion.objects.create(
             exam=clone, source_question=q.source_question, section=q.section, order=q.order,
             question_type=q.question_type, text=q.text, passage=q.passage, image=q.image,
-            options=q.options, correct_answer=q.correct_answer, marks=q.marks,
+            options=q.options, correct_answer=q.correct_answer, question_data=q.question_data, marks=q.marks,
             negative_marks=q.negative_marks, positive_per_correct_option=q.positive_per_correct_option,
             deduction_per_wrong_option=q.deduction_per_wrong_option, evaluation_mode=q.evaluation_mode,
             numerical_tolerance=q.numerical_tolerance, case_group=q.case_group,
@@ -708,10 +742,28 @@ def exam_attempt(request, pk):
         submit_attempt(attempt)
         return redirect("result_detail", pk=attempt.pk)
     if attempt.status != "IN_PROGRESS": return redirect("result_detail", pk=attempt.pk)
-    answers = attempt.answers.select_related("question").all()
-    if not answers.exists():
+    answers = list(attempt.answers.select_related("question").all())
+    if not answers:
         messages.error(request, "No questions were found in this attempt."); return redirect("student_exams")
-    return render(request, "portal/exam_attempt.html", {"attempt": attempt, "answers": answers, "first_answer": answers.first()})
+    # Case/source groups can contain several linked sub-questions. Show the
+    # shared passage or data table once, while keeping each question independent.
+    seen_contexts = set()
+    for item in answers:
+        question = item.question
+        data = question.question_data or {}
+        table = data.get("table", {}) if isinstance(data, dict) else {}
+        has_table = isinstance(table, dict) and bool(table.get("headers") and table.get("rows"))
+        has_context = bool(question.passage) or (question.question_type == "DATA_INTERPRETATION" and has_table)
+        if not has_context:
+            item.show_context_material = False
+            continue
+        if question.case_group:
+            context_key = (question.case_group, question.passage or "", json.dumps(table, sort_keys=True, ensure_ascii=False) if has_table else "")
+            item.show_context_material = context_key not in seen_contexts
+            seen_contexts.add(context_key)
+        else:
+            item.show_context_material = True
+    return render(request, "portal/exam_attempt.html", {"attempt": attempt, "answers": answers, "first_answer": answers[0]})
 
 @student_required
 @require_POST
@@ -858,14 +910,48 @@ def download_result_pdf(request, pk):
     story = [Paragraph("VISION CBSE WITH AI", styles["Title"]), Paragraph(escape(attempt.exam.title), styles["Heading2"]),
              Paragraph(f"Student: {escape(attempt.student.display_name)}", styles["BodyText"]),
              Paragraph(f"Score: {attempt.total_awarded} / {total} &nbsp; | &nbsp; {percentage:.2f}% &nbsp; | &nbsp; Grade: {escape(grade)} &nbsp; | &nbsp; {'PASS' if percentage >= decimal_value(attempt.exam.passing_percentage) else 'FAIL'}", styles["BodyText"]), Spacer(1, 8)]
+    def readable_answer(question, value):
+        value = value if isinstance(value, (dict, list)) else {"value": value}
+        kind = getattr(question, "answer_type", question.question_type)
+        options = {str(item.get("key")): str(item.get("text", "")) for item in (question.options or []) if isinstance(item, dict)}
+        def choice(key):
+            key = str(key)
+            return f"{key}. {options[key]}" if key in options and options[key] else key
+        if kind in {"SINGLE_MCQ", "ASSERTION_REASON", "TRUE_FALSE"}:
+            return choice(value.get("value", "")) or "—"
+        if kind == "MULTI_MCQ":
+            return ", ".join(choice(item) for item in value.get("values", [])) or "—"
+        if kind == "FILL_BLANK":
+            items = value.get("values", value.get("blanks", []))
+            if isinstance(items, list): return " | ".join(str(item) for item in items) or "—"
+        if kind == "MATCH_COLUMNS":
+            matches = value.get("matches", value.get("pairs", {}))
+            left = {str(item.get("key")): str(item.get("text", "")) for item in (question.question_data or {}).get("column_a", []) if isinstance(item, dict)}
+            right = {str(item.get("key")): str(item.get("text", "")) for item in (question.question_data or {}).get("column_b", []) if isinstance(item, dict)}
+            return "; ".join(f"{key} ({left.get(str(key), '')}) → {item} ({right.get(str(item), '')})" for key, item in matches.items()) if isinstance(matches, dict) and matches else "—"
+        if kind == "STEPWISE" and isinstance(value.get("steps"), list):
+            return " | ".join(str(step.get("value", "")) for step in value["steps"] if isinstance(step, dict)) or "—"
+        return str(value.get("expression", value.get("value", "—")))
+
     for index, answer in enumerate(attempt.answers.select_related("question").all(), 1):
         question = answer.question
-        student_answer = json.dumps(answer.answer, ensure_ascii=False) if isinstance(answer.answer, (dict, list)) else str(answer.answer)
-        correct_answer = json.dumps(question.correct_answer, ensure_ascii=False) if isinstance(question.correct_answer, (dict, list)) else str(question.correct_answer)
-        parts = [Paragraph(f"Question {index} — {answer.marks_awarded} / {question.marks} marks", styles["Question"]),
-                 Paragraph(escape(question.text).replace("\n", "<br/>"), styles["BodySmall"]),
-                 Paragraph(f"Your answer: {escape(student_answer)}", styles["BodySmall"]),
-                 Paragraph(f"Correct answer: {escape(correct_answer)}", styles["BodySmall"])]
+        student_answer = readable_answer(question, answer.answer)
+        correct_answer = readable_answer(question, question.correct_answer)
+        parts = [Paragraph(f"Question {index} — {escape(question.get_question_type_display())} — {answer.marks_awarded} / {question.marks} marks", styles["Question"])]
+        if question.passage:
+            parts.append(Paragraph(f"Supporting material: {escape(question.passage).replace(chr(10), '<br/>')}", styles["BodySmall"]))
+        if question.question_type == "ASSERTION_REASON":
+            parts.append(Paragraph(f"Assertion (A): {escape((question.question_data or {}).get('assertion', ''))}", styles["BodySmall"]))
+            parts.append(Paragraph(f"Reason (R): {escape((question.question_data or {}).get('reason', ''))}", styles["BodySmall"]))
+        prompt_text = escape(question.text).replace("[[blank]]", "____________")
+        parts.append(Paragraph(prompt_text.replace("\n", "<br/>"), styles["BodySmall"]))
+        if question.question_type == "DATA_INTERPRETATION":
+            table_data = (question.question_data or {}).get("table", {})
+            headers, rows = table_data.get("headers", []), table_data.get("rows", [])
+            if headers and rows:
+                parts.append(Table([[Paragraph(escape(str(cell)), styles["BodySmall"]) for cell in headers]] + [[Paragraph(escape(str(cell)), styles["BodySmall"]) for cell in row] for row in rows], repeatRows=1, style=TableStyle([("GRID", (0,0), (-1,-1), .4, colors.grey), ("BACKGROUND", (0,0), (-1,0), colors.whitesmoke)])))
+        parts.extend([Paragraph(f"Your answer: {escape(student_answer)}", styles["BodySmall"]),
+                      Paragraph(f"Correct answer: {escape(correct_answer)}", styles["BodySmall"])])
         if answer.feedback:
             parts.append(Paragraph(f"Examiner comment: {escape(answer.feedback)}", styles["BodySmall"]))
         story.append(KeepTogether(parts))

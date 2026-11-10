@@ -33,6 +33,16 @@ class AutomaticMarkingTests(TestCase):
         self.assertEqual(marks, Decimal("2"))
         self.assertFalse(manual)
 
+    def test_single_mcq_wrong_answer_uses_configured_negative_marks(self):
+        marks, manual = auto_grade(question(negative_marks=Decimal("0.5")), {"value": "B"})
+        self.assertEqual(marks, Decimal("-0.5"))
+        self.assertFalse(manual)
+
+    def test_unanswered_mcq_does_not_receive_negative_marks(self):
+        marks, manual = auto_grade(question(negative_marks=Decimal("0.5")), {"value": ""})
+        self.assertEqual(marks, Decimal("0"))
+        self.assertFalse(manual)
+
     def test_multi_mcq_partial_marks_and_deduction_are_clamped(self):
         q = question(
             question_type="MULTI_MCQ",
@@ -94,6 +104,38 @@ class AutomaticMarkingTests(TestCase):
     def test_one_word_can_be_marked_manually(self):
         q = question(question_type="ONE_WORD", evaluation_mode="MANUAL", correct_answer={"value": "Oxygen"})
         _marks, manual = auto_grade(q, {"value": "Oxygen"})
+        self.assertTrue(manual)
+
+    def test_match_columns_awards_proportional_marks(self):
+        q = question(question_type="MATCH_COLUMNS", correct_answer={"pairs": {"A": "2", "B": "1", "C": "3"}})
+        marks, manual = auto_grade(q, {"matches": {"A": "2", "B": "3", "C": "3"}})
+        self.assertEqual(marks, Decimal("1.333333333333333333333333333"))
+        self.assertFalse(manual)
+
+    def test_multiple_fill_blanks_awards_per_blank(self):
+        q = question(question_type="FILL_BLANK", correct_answer={"blanks": ["Delhi", "Yamuna"]})
+        marks, manual = auto_grade(q, {"values": ["Delhi", "Ganga"]})
+        self.assertEqual(marks, Decimal("1"))
+        self.assertFalse(manual)
+
+    def test_math_expression_requires_manual_evaluation(self):
+        q = question(question_type="MATH_EXPRESSION", correct_answer={"expression": "2x + 1"})
+        marks, manual = auto_grade(q, {"value": "2x+1"})
+        self.assertEqual(marks, Decimal("0"))
+        self.assertTrue(manual)
+
+    def test_case_based_mcq_uses_its_declared_response_type(self):
+        q = question(question_type="CASE_BASED", correct_answer={"value": "B"})
+        q.answer_type = "SINGLE_MCQ"
+        marks, manual = auto_grade(q, {"value": "B"})
+        self.assertEqual(marks, Decimal("2"))
+        self.assertFalse(manual)
+
+    def test_case_based_stepwise_response_requires_manual_marking(self):
+        q = question(question_type="CASE_BASED", correct_answer={})
+        q.answer_type = "STEPWISE"
+        marks, manual = auto_grade(q, {"steps": [{"step": 0, "value": "working"}]})
+        self.assertEqual(marks, Decimal("0"))
         self.assertTrue(manual)
 
 

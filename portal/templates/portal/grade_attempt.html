@@ -1,1 +1,45 @@
-{% extends 'portal/base.html' %}{% block title %}Evaluate submission{% endblock %}{% block breadcrumb %}Evaluate submission{% endblock %}{% block content %}<div class="page-heading"><div class="eyebrow">MANUAL REVIEW</div><h1>{{ attempt.exam.title }}</h1><p>{{ attempt.student.display_name }} · Submitted {{ attempt.submitted_at|date:'d M Y, H:i' }}</p></div><form method="post">{% csrf_token %}{% if result_already_published %}<div class="notice warning"><b>Published result:</b> These changes will update the result students can see. Tick the confirmation box before saving.</div><label class="checkline"><input type="checkbox" name="confirm_correction" value="yes"> I confirm publishing these corrected marks</label>{% endif %}{% for a in answers %}<div class="glass-card evaluation-card"><div class="card-top"><span class="status-pill">Q{{ forloop.counter }} · {{ a.question.get_question_type_display }}</span><span>{{ a.question.marks }} marks</span></div><h3>{{ a.question.text }}</h3><div class="answer-review"><small>STUDENT ANSWER</small><p>{{ a.answer }}</p></div><div class="evaluation-fields"><div><label>Marks awarded (maximum {{ a.question.marks }})</label><input type="number" step="0.01" min="0" max="{{ a.question.marks }}" name="marks_{{ a.pk }}" value="{{ a.marks_awarded }}"></div><div><label>Examiner comment</label><textarea name="feedback_{{ a.pk }}" rows="2">{{ a.feedback }}</textarea></div></div>{% if not a.evaluated %}<span class="status-pill danger">Manual evaluation required</span>{% else %}<span class="status-pill published">Evaluated</span>{% endif %}</div>{% endfor %}<button class="btn btn-primary">Save evaluation</button></form>{% endblock %}
+{% extends 'portal/base.html' %}
+{% load portal_tags %}
+{% block title %}Evaluate submission{% endblock %}
+{% block breadcrumb %}Evaluate submission{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div class="eyebrow">MANUAL REVIEW</div>
+  <h1>{{ attempt.exam.title }}</h1>
+  <p>{{ attempt.student.display_name }} · Submitted {{ attempt.submitted_at|date:'d M Y, H:i' }}</p>
+</div>
+<form method="post">
+  {% csrf_token %}
+  {% if result_already_published %}
+    <div class="notice warning"><b>Published result:</b> These changes will update the result students can see. Tick the confirmation box before saving.</div>
+    <label class="checkline"><input type="checkbox" name="confirm_correction" value="yes"> I confirm publishing these corrected marks</label>
+  {% endif %}
+  {% for a in answers %}
+    <div class="glass-card evaluation-card">
+      <div class="card-top"><span class="status-pill">Q{{ forloop.counter }} · {{ a.question.get_question_type_display }}</span><span>{{ a.question.marks }} marks</span></div>
+      {% if a.question.passage %}<div class="case-passage"><b>Supporting material</b><p>{{ a.question.passage|linebreaksbr }}</p></div>{% endif %}
+      {% if a.question.question_type == 'ASSERTION_REASON' %}
+        <div class="assertion-reason-block"><p><b>Assertion (A):</b> {{ a.question.question_data.assertion|linebreaksbr }}</p><p><b>Reason (R):</b> {{ a.question.question_data.reason|linebreaksbr }}</p></div>
+      {% endif %}
+      {% if a.question.answer_type == 'FILL_BLANK' %}<h3>{{ a.question.text|blank_prompt|linebreaksbr }}</h3>{% else %}<h3>{{ a.question.text|linebreaksbr }}</h3>{% endif %}
+      {% if a.question.image %}<img class="question-image" src="{{ a.question.image.url }}" alt="Question diagram">{% endif %}
+      {% if a.question.question_type == 'DATA_INTERPRETATION' and a.question.question_data.table.headers %}
+        <div class="table-card question-data-table"><table><thead><tr>{% for head in a.question.question_data.table.headers %}<th>{{ head }}</th>{% endfor %}</tr></thead><tbody>{% for row in a.question.question_data.table.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+      {% endif %}
+      {% if a.question.answer_type == 'STEPWISE' and a.question.question_data.steps %}
+        <div class="answer-review"><small>EXPECTED STEP ALLOCATION</small><ol class="step-allocation-list">{% for step in a.question.question_data.steps %}<li><b>{{ step.label }}</b> <span>Suggested marks: {{ step.marks }}</span></li>{% endfor %}</ol></div>
+        {% endif %}
+      <div class="answer-review"><small>STUDENT ANSWER</small><p>{{ a.question|question_answer_display:a.answer }}</p></div>
+      {% if a.question.correct_answer %}<div class="answer-review"><small>ANSWER KEY</small><p>{{ a.question|question_answer_display:a.question.correct_answer }}</p></div>{% endif %}
+      {% if a.question.question_data.sample_answer %}<div class="answer-review"><small>SUGGESTED ANSWER</small><p>{{ a.question.question_data.sample_answer|linebreaksbr }}</p></div>{% endif %}
+      {% if a.question.question_data.rubric %}<div class="answer-review"><small>MARKING RUBRIC</small><p>{{ a.question.question_data.rubric|linebreaksbr }}</p></div>{% endif %}
+      <div class="evaluation-fields">
+        <div><label>Marks awarded (maximum {{ a.question.marks }})</label><input type="number" step="0.01" min="0" max="{{ a.question.marks }}" name="marks_{{ a.pk }}" value="{{ a.marks_awarded }}"></div>
+        <div><label>Examiner comment</label><textarea name="feedback_{{ a.pk }}" rows="2">{{ a.feedback }}</textarea></div>
+      </div>
+      {% if not a.evaluated %}<span class="status-pill danger">Manual evaluation required</span>{% else %}<span class="status-pill published">Evaluated</span>{% endif %}
+    </div>
+  {% endfor %}
+  <button class="btn btn-primary">Save evaluation</button>
+</form>
+{% endblock %}

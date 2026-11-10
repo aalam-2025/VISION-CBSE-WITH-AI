@@ -20,12 +20,20 @@
     const type = panel.dataset.type;
     if (type === 'MULTI_MCQ') return {values: [...panel.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value)};
     if (['SINGLE_MCQ','ASSERTION_REASON','TRUE_FALSE'].includes(type)) return {value: panel.querySelector('input[type=radio]:checked')?.value || ''};
+    if (type === 'MATCH_COLUMNS') {
+      const matches = {}; panel.querySelectorAll('[data-match-key]').forEach(el=>{matches[el.dataset.matchKey]=el.value;});
+      return {matches};
+    }
+    if (type === 'FILL_BLANK') return {values:[...panel.querySelectorAll('[data-blank-index]')].sort((a,b)=>Number(a.dataset.blankIndex)-Number(b.dataset.blankIndex)).map(x=>x.value)};
+    if (type === 'STEPWISE') return {steps:[...panel.querySelectorAll('[data-step-index]')].sort((a,b)=>Number(a.dataset.stepIndex)-Number(b.dataset.stepIndex)).map((x,i)=>({step:i,value:x.value}))};
     const input = panel.querySelector('.student-answer');
     return {value: input ? input.value : ''};
   };
   const hasAnswer = a => {
     if (!a) return false;
-    if (Array.isArray(a.values)) return a.values.length > 0;
+    if (Array.isArray(a.values)) return a.values.some(value=>String(value||'').trim().length>0);
+    if (a.matches && typeof a.matches==='object') return Object.values(a.matches).some(value=>String(value||'').trim().length>0);
+    if (Array.isArray(a.steps)) return a.steps.some(step=>String(step.value||'').trim().length>0);
     return Boolean(String(a.value || '').trim());
   };
   const refreshPalette = (panel, saved=false) => {
@@ -57,7 +65,10 @@
       if (!raw) return;
       try {
         const payload = JSON.parse(raw); const ans = payload.answer || {};
-        if (Array.isArray(ans.values)) panel.querySelectorAll('input[type=checkbox]').forEach(el => el.checked=ans.values.includes(el.value));
+        if (Array.isArray(ans.values) && panel.dataset.type==='MULTI_MCQ') panel.querySelectorAll('input[type=checkbox]').forEach(el => el.checked=ans.values.includes(el.value));
+        else if (Array.isArray(ans.values) && panel.dataset.type==='FILL_BLANK') panel.querySelectorAll('[data-blank-index]').forEach(el=>{el.value=ans.values[Number(el.dataset.blankIndex)]||'';});
+        else if (ans.matches) panel.querySelectorAll('[data-match-key]').forEach(el=>{el.value=ans.matches[el.dataset.matchKey]||'';});
+        else if (Array.isArray(ans.steps)) panel.querySelectorAll('[data-step-index]').forEach(el=>{el.value=ans.steps[Number(el.dataset.stepIndex)]?.value||'';});
         else if (ans.value !== undefined) {
           const radio = panel.querySelector(`input[type=radio][value="${CSS.escape(String(ans.value))}"]`);
           if (radio) radio.checked=true; else { const input=panel.querySelector('.student-answer'); if(input) input.value=ans.value; }
@@ -82,7 +93,7 @@
     const el=document.getElementById('submitSummary'); if(el) el.textContent=`${answered} answered · ${unanswered} unanswered. You may submit with blank answers.`;
   };
   panels.forEach((panel,index)=>{
-    panel.querySelectorAll('input,textarea').forEach(el=>el.addEventListener('change',()=>{collectAndSave(panel);refreshPalette(panel);refreshSummary();}));
+    panel.querySelectorAll('input,textarea,select').forEach(el=>el.addEventListener('change',()=>{collectAndSave(panel);refreshPalette(panel);refreshSummary();}));
     panel.querySelectorAll('textarea,input.student-answer').forEach(el=>el.addEventListener('input',()=>{refreshPalette(panel);refreshSummary();clearTimeout(syncTimer);syncTimer=setTimeout(()=>collectAndSave(panel),500);}));
     panel.querySelector('.review-toggle')?.addEventListener('click',()=>{panel.dataset.marked=panel.dataset.marked==='true'?'false':'true';panel.querySelector('.review-toggle').textContent=panel.dataset.marked==='true'?'★ Marked for review':'☆ Mark for review';refreshPalette(panel);collectAndSave(panel);});
     panel.querySelector('.prev-question')?.addEventListener('click',()=>{collectAndSave(panel).finally(()=>show(current-1));});

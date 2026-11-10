@@ -1,0 +1,23 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}{{ title }} · VISION CBSE WITH AI{% endblock %}
+{% block breadcrumb %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-heading question-editor-heading">
+  <div><div class="eyebrow">QUESTION WORKSHOP</div><h1>{{ title }}</h1><p>Choose a standard question format. The editor changes to match the selected type.</p></div>
+  <a class="btn btn-glass" href="{% url 'question_list' %}">← Question bank</a>
+</div>
+{% if duplicate %}<div class="notice warning">Possible duplicate found: {{ duplicate.text|truncatechars:180 }}. Review it, then choose whether to save another copy.</div>{% endif %}
+<div class="glass-card question-editor-card">
+  <form method="post" enctype="multipart/form-data" id="questionEditorForm" novalidate>
+    {% csrf_token %}
+    {% if duplicate %}<input type="hidden" name="keep_duplicate" value="yes">{% endif %}
+    {% include 'portal/question_editor_fields.html' with form=form %}
+    <div class="question-editor-actions">
+      <a class="btn btn-glass" href="{% url 'question_list' %}">Cancel</a>
+      <button class="btn btn-primary" type="submit">{{ submit_label|default:'Save question' }} <span>→</span></button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'portal/js/question-editor.js' %}" defer></script>{% endblock %}
