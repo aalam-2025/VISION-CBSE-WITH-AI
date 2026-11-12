@@ -757,20 +757,103 @@ def exam_detail(request, pk):
     students = User.objects.filter(role="STUDENT", is_active=True).order_by("display_name")
     return render(request, "portal/exam_detail.html", {"exam": exam, "questions": exam.questions.all(), "grants": exam.grants.select_related("student"), "students": students})
 
+def _exam_batch_session_key(request, exam):
+    return f"exam_question_batch_v1_{request.user.pk}_{exam.pk}"
+
+
+def _exam_batch_items(request, exam):
+    items = request.session.get(_exam_batch_session_key(request, exam), [])
+    return items if isinstance(items, list) else []
+
+
+def _exam_batch_clear(request, exam, delete_images=True):
+    key = _exam_batch_session_key(request, exam)
+    items = request.session.get(key, [])
+    if delete_images:
+        for item in items if isinstance(items, list) else []:
+            _question_batch_delete_image(item.get("image"))
+    request.session.pop(key, None)
+
+
+def _exam_batch_store_upload(request, exam, uploaded):
+    if not uploaded:
+        return ""
+    extension = os.path.splitext(os.path.basename(uploaded.name))[1].lower()[:12]
+    staged_name = f"question-images/exam-batch-staged/user-{request.user.pk}/exam-{exam.pk}/{uuid.uuid4().hex}{extension}"
+    return default_storage.save(staged_name, uploaded)
+
+
+def _exam_batch_render(request, exam, form, auto_selected=None):
+    batch = _exam_batch_items(request, exam)
+    return render(request, "portal/exam_add_question.html", {
+        "exam": exam, "form": form, "bank": Question.objects.all().order_by("subject", "chapter")[:200],
+        "auto_selected": auto_selected or [], "exam_batch_items": batch, "exam_batch_count": len(batch),
+    })
+
+
 @creator_required
 def exam_add_question(request, pk):
+    """Add one question or build a validated multi-question batch for a draft exam."""
     exam = get_object_or_404(Exam, pk=pk)
-    if exam.has_started: messages.error(request, "This version is locked."); return redirect("exam_detail", pk=pk)
+    if exam.has_started or exam.status != "DRAFT":
+        messages.error(request, "This examination version is locked.")
+        return redirect("exam_detail", pk=pk)
     session_key = f"auto_selected_questions_{exam.pk}"
     if request.method == "POST":
         action = request.POST.get("action")
+        if action == "save_exam_batch":
+            batch = _exam_batch_items(request, exam)
+            if not batch:
+                messages.warning(request, "Add at least one question using Add Next Question before saving the batch.")
+                return redirect("exam_add_question", pk=pk)
+            try:
+                with transaction.atomic():
+                    for item in batch:
+                        fields = dict(item.get("fields", {}))
+                        ExamQuestion.objects.create(
+                            exam=exam, order=exam.questions.count(),
+                            question_type=fields.get("question_type", "SINGLE_MCQ"),
+                            text=fields.get("text", ""), passage=fields.get("passage", ""),
+                            section=fields.get("section", ""), case_group=fields.get("case_group", ""),
+                            marks=fields.get("marks", "1"), negative_marks=fields.get("negative_marks", "0"),
+                            positive_per_correct_option=fields.get("positive_per_correct_option", "0"),
+                            deduction_per_wrong_option=fields.get("deduction_per_wrong_option", "0"),
+                            evaluation_mode=fields.get("evaluation_mode", "AUTO"),
+                            numerical_tolerance=fields.get("numerical_tolerance", "0"),
+                            image=item.get("image", "") or None,
+                            options=item.get("options", []), correct_answer=item.get("correct_answer", {}),
+                            question_data=item.get("question_data", {}),
+                        )
+            except Exception:
+                logger.exception("Unable to save exam question batch for exam %s", exam.pk)
+                messages.error(request, "The question batch could not be saved. Your queued questions are still here; check the deployment logs or contact the Owner.")
+                return redirect("exam_add_question", pk=pk)
+            count = len(batch)
+            _exam_batch_clear(request, exam, delete_images=False)
+            messages.success(request, f"Added all {count} question(s) to the examination draft.")
+            return redirect("exam_detail", pk=pk)
+        if action == "remove_exam_batch_item":
+            key = _exam_batch_session_key(request, exam)
+            batch = _exam_batch_items(request, exam)
+            remaining = []
+            for item in batch:
+                if item.get("key") == request.POST.get("batch_key"):
+                    _question_batch_delete_image(item.get("image"))
+                else:
+                    remaining.append(item)
+            request.session[key] = remaining
+            return redirect("exam_add_question", pk=pk)
+        if action == "clear_exam_batch":
+            _exam_batch_clear(request, exam, delete_images=True)
+            messages.info(request, "The queued examination questions were cleared.")
+            return redirect("exam_add_question", pk=pk)
         if action == "bank":
             q = get_object_or_404(Question, pk=request.POST.get("question_id"))
             ExamQuestion.objects.create(exam=exam, source_question=q, order=exam.questions.count(), section=request.POST.get("section", ""),
                 question_type=q.question_type, text=q.text, passage=q.passage, image=q.image, options=q.options, correct_answer=q.correct_answer,
                 question_data=q.question_data, case_group=q.case_group, marks=q.marks, negative_marks=q.negative_marks, positive_per_correct_option=q.positive_per_correct_option,
                 deduction_per_wrong_option=q.deduction_per_wrong_option, evaluation_mode=q.evaluation_mode, numerical_tolerance=q.numerical_tolerance)
-            messages.success(request, "Question copied into the exam draft.")
+            messages.success(request, "Question copied into the draft.")
             return redirect("exam_detail", pk=pk)
         if action == "auto":
             import random
@@ -786,14 +869,13 @@ def exam_add_question(request, pk):
                 return redirect("exam_add_question", pk=pk)
             chosen = random.sample(candidates, min(quantity, len(candidates)))
             request.session[session_key] = [q.pk for q in chosen]
-            return render(request, "portal/exam_add_question.html", {"exam": exam, "form": AddExamQuestionForm(initial={"question_type": "SINGLE_MCQ", "marks": 1}), "bank": Question.objects.all().order_by("subject", "chapter")[:200], "auto_selected": chosen})
+            return _exam_batch_render(request, exam, AddExamQuestionForm(initial={"question_type": "SINGLE_MCQ", "marks": 1}), chosen)
         if action == "confirm_auto":
             chosen_ids = request.POST.getlist("question_ids")
             chosen = list(Question.objects.filter(pk__in=chosen_ids))
             if not chosen:
                 messages.error(request, "Keep at least one selected question before confirming.")
                 return redirect("exam_add_question", pk=pk)
-            # Preserve the order submitted by the preview list.
             by_id = {str(q.pk): q for q in chosen}
             chosen = [by_id[qid] for qid in chosen_ids if qid in by_id]
             for q in chosen:
@@ -808,19 +890,36 @@ def exam_add_question(request, pk):
         if action == "cancel_auto":
             request.session.pop(session_key, None)
             return redirect("exam_add_question", pk=pk)
+
         form = AddExamQuestionForm(request.POST, request.FILES)
         if form.is_valid():
-            q = form.save(commit=False); q.exam = exam; q.order = exam.questions.count(); q.save()
-            messages.success(request, "Question added to the examination.")
-            return redirect("exam_detail", pk=pk)
-    else: form = AddExamQuestionForm(initial={"question_type": "SINGLE_MCQ", "marks": 1})
+            cleaned = form.cleaned_data
+            uploaded = request.FILES.get("image")
+            image_name = _exam_batch_store_upload(request, exam, uploaded) if uploaded else ""
+            fields = {}
+            for name in ["section", "question_type", "text", "passage", "case_group", "marks", "negative_marks", "positive_per_correct_option", "deduction_per_wrong_option", "evaluation_mode", "numerical_tolerance"]:
+                value = cleaned.get(name)
+                fields[name] = str(value) if isinstance(value, Decimal) else value
+            batch = _exam_batch_items(request, exam)
+            batch.append({"key": uuid.uuid4().hex, "fields": fields,
+                          "options": cleaned.get("options", []), "correct_answer": cleaned.get("correct_answer", {}),
+                          "question_data": cleaned.get("question_data", {}), "image": image_name,
+                          "text_preview": " ".join((cleaned.get("text") or "").split())[:160],
+                          "question_type_display": dict(Question._meta.get_field("question_type").choices).get(cleaned.get("question_type"), cleaned.get("question_type")),
+                          "marks_display": str(cleaned.get("marks", 1))})
+            request.session[_exam_batch_session_key(request, exam)] = batch
+            request.session.modified = True
+            messages.success(request, f"Question {len(batch)} added. Click Add Next Question to create another, or save the queued questions to the draft.")
+            return redirect("exam_add_question", pk=pk)
+    else:
+        form = AddExamQuestionForm(initial={"question_type": "SINGLE_MCQ", "marks": 1})
     bank = Question.objects.all().order_by("subject", "chapter")[:200]
     preview_ids = request.session.get(session_key, [])
     auto_selected = list(Question.objects.filter(pk__in=preview_ids)) if preview_ids else []
     if preview_ids:
         by_id = {q.pk: q for q in auto_selected}
         auto_selected = [by_id[qid] for qid in preview_ids if qid in by_id]
-    return render(request, "portal/exam_add_question.html", {"exam": exam, "form": form, "bank": bank, "auto_selected": auto_selected})
+    return _exam_batch_render(request, exam, form, auto_selected)
 
 @creator_required
 @require_POST

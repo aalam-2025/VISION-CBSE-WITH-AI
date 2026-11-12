@@ -1,4 +1,6 @@
 import secrets
+import os
+import uuid
 from decimal import Decimal
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -39,6 +41,7 @@ class User(AbstractUser):
     accent_color = models.CharField(max_length=7, default="#7c5cff")
     theme_mode = models.CharField(max_length=10, choices=[("dark", "Dark"), ("light", "Light")], default="dark")
     created_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
     def __str__(self):
         return self.display_name or self.username
@@ -516,3 +519,94 @@ class ProgrammingLineAnnotation(models.Model):
 
     def __str__(self):
         return f"Line {self.line_number}: {self.comment[:60]}"
+
+
+# Phase 3 — VISION Messenger and Presence
+def chat_attachment_path(instance, filename):
+    extension = os.path.splitext(filename)[1].lower()[:12]
+    return f"chat-attachments/conversation-{instance.conversation_id}/{uuid.uuid4().hex}{extension}"
+
+
+class Conversation(models.Model):
+    KIND = [("DIRECT", "Personal chat"), ("GROUP", "Group chat")]
+    kind = models.CharField(max_length=8, choices=KIND, default="DIRECT", db_index=True)
+    name = models.CharField(max_length=120, blank=True)
+    direct_key = models.CharField(max_length=48, unique=True, null=True, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="conversations_created")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True, db_index=True)
+    last_message_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    history_version = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["-updated_at", "-pk"]
+
+    def __str__(self):
+        return self.name or f"Conversation {self.pk}"
+
+
+class ConversationMember(models.Model):
+    ROLE = [("ADMIN", "Group admin"), ("MEMBER", "Member")]
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="memberships")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="chat_memberships")
+    role = models.CharField(max_length=8, choices=ROLE, default="MEMBER")
+    is_active = models.BooleanField(default=True, db_index=True)
+    joined_at = models.DateTimeField(auto_now_add=True)
+    last_read_at = models.DateTimeField(null=True, blank=True)
+    # Clear-for-me hides earlier messages only for this member; it does not delete shared files.
+    cleared_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["conversation", "user"], name="uniq_chat_conversation_member")]
+        ordering = ["joined_at", "pk"]
+
+    def __str__(self):
+        return f"{self.user} in {self.conversation}"
+
+
+class ChatMessage(models.Model):
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
+    sender = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="chat_messages_sent")
+    content = models.TextField(blank=True)
+    attachment = models.FileField(upload_to=chat_attachment_path, blank=True)
+    attachment_name = models.CharField(max_length=255, blank=True)
+    reply_to = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, blank=True, related_name="replies")
+    is_edited = models.BooleanField(default=False)
+    edited_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        indexes = [models.Index(fields=["conversation", "id"], name="chat_conv_msg_idx")]
+
+    def __str__(self):
+        return f"Message {self.pk} in conversation {self.conversation_id}"
+
+
+class ChatDelivery(models.Model):
+    message = models.ForeignKey(ChatMessage, on_delete=models.CASCADE, related_name="deliveries")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="chat_deliveries")
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["message", "user"], name="uniq_chat_message_delivery")]
+
+
+class ChatReaction(models.Model):
+    message = models.ForeignKey(ChatMessage, on_delete=models.CASCADE, related_name="reactions")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="chat_reactions")
+    emoji = models.CharField(max_length=12)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["message", "user", "emoji"], name="uniq_chat_message_reaction")]
+
+
+class ChatTyping(models.Model):
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="typing_statuses")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="chat_typing_statuses")
+    updated_at = models.DateTimeField(auto_now=True, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["conversation", "user"], name="uniq_chat_typing_status")]

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="{% static 'portal/css/app.css' %}">
   {% block extra_head %}{% endblock %}
 </head>
-<body class="app-body">
+<body class="app-body"{% if request.user.is_authenticated %} data-presence-ping-url="{% url 'presence_ping' %}"{% endif %}>
   <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="grid-overlay"></div>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
@@ -20,6 +20,8 @@
       {% if request.user.is_authenticated %}
         <nav class="side-nav">
           <a href="{% url 'dashboard' %}" class="nav-link">◈ <span>Dashboard</span></a>
+          <a href="{% url 'messenger_home' %}" class="nav-link">✉ <span>VISION Messenger{% if unread_chat_count %}<i class="count-badge">{{ unread_chat_count }}</i>{% endif %}</span></a>
+          <a href="{% url 'presence_directory' %}" class="nav-link">◉ <span>People & Presence</span></a>
           <a href="{% url 'python_workspace_home' %}" class="nav-link">⌘ <span>Python Programming</span></a>
           <a href="{% url 'python_analytics' %}" class="nav-link">↗ <span>Python analytics</span></a>
           {% if request.user.role == 'STUDENT' %}
@@ -66,5 +68,6 @@
   {% if site_config and site_config.background_music %}<audio id="backgroundMusic" src="{{ site_config.background_music.url }}" loop preload="none"></audio>{% endif %}
   {% if request.user.is_authenticated %}<div id="notificationBridge" data-feed-url="{% url 'notification_feed' %}" data-last-id="{{ latest_notification_id }}"></div>{% endif %}
   <script src="{% static 'portal/js/app.js' %}" defer></script>
+  {% if request.user.is_authenticated %}<script src="{% static 'portal/js/presence.js' %}" defer></script>{% endif %}
   {% block extra_js %}{% endblock %}
 </body></html>

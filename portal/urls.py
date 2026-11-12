@@ -2,6 +2,7 @@ from django.urls import path
 from django.http import HttpResponse
 from . import views
 from . import programming_views
+from . import messenger_views
 
 urlpatterns = [
     path("health/", lambda request: HttpResponse("ok"), name="health"),
@@ -23,6 +24,25 @@ urlpatterns = [
     path("python/reviews/<int:submission_pk>/", programming_views.python_review_view, name="python_review_view"),
     path("python/peer-sharing/", programming_views.python_peer_sharing_toggle, name="python_peer_sharing_toggle"),
     path("python/analytics/", programming_views.python_analytics, name="python_analytics"),
+    path("presence/", messenger_views.presence_directory, name="presence_directory"),
+    path("presence/ping/", messenger_views.presence_ping, name="presence_ping"),
+    path("presence/feed/", messenger_views.presence_feed, name="presence_feed"),
+    path("messenger/", messenger_views.messenger_home, name="messenger_home"),
+    path("messenger/start/<int:user_pk>/", messenger_views.start_direct_chat, name="start_direct_chat"),
+    path("messenger/groups/create/", messenger_views.create_group_chat, name="create_group_chat"),
+    path("messenger/conversations/<int:conversation_id>/", messenger_views.messenger_chat, name="messenger_chat"),
+    path("messenger/conversations/<int:conversation_id>/send/", messenger_views.send_chat_message, name="send_chat_message"),
+    path("messenger/conversations/<int:conversation_id>/poll/", messenger_views.chat_poll, name="chat_poll"),
+    path("messenger/conversations/<int:conversation_id>/typing/", messenger_views.chat_typing, name="chat_typing"),
+    path("messenger/conversations/<int:conversation_id>/clear/", messenger_views.clear_chat_for_me, name="clear_chat_for_me"),
+    path("messenger/conversations/<int:conversation_id>/reset/", messenger_views.reset_chat_for_everyone, name="reset_chat_for_everyone"),
+    path("messenger/conversations/<int:conversation_id>/members/add/", messenger_views.add_group_members, name="add_group_members"),
+    path("messenger/conversations/<int:conversation_id>/leave/", messenger_views.leave_group, name="leave_group"),
+    path("messenger/conversations/<int:conversation_id>/messages/<int:message_id>/edit/", messenger_views.edit_chat_message, name="edit_chat_message"),
+    path("messenger/conversations/<int:conversation_id>/messages/<int:message_id>/delete/", messenger_views.delete_chat_message, name="delete_chat_message"),
+    path("messenger/conversations/<int:conversation_id>/messages/<int:message_id>/react/", messenger_views.react_chat_message, name="react_chat_message"),
+    path("messenger/conversations/<int:conversation_id>/messages/<int:message_id>/attachment/", messenger_views.chat_attachment, name="chat_attachment"),
+    path("owner/chat-storage/", messenger_views.chat_storage, name="chat_storage"),
     path("notifications/", views.notification_list, name="notification_list"),
     path("notifications/feed/", views.notification_feed, name="notification_feed"),
     path("notifications/<int:pk>/read/", views.notification_read, name="notification_read"),

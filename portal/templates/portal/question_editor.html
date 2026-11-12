@@ -7,7 +7,7 @@
   <div><div class="eyebrow">QUESTION WORKSHOP</div><h1>{{ title }}</h1><p>{% if batch_enabled %}Build a complete question batch. Add each question using its own standard format, then save them together.{% else %}Update this question using its standard question format.{% endif %}</p></div>
   <a class="btn btn-glass" href="{% url 'question_list' %}">← Question bank</a>
 </div>
-{% if duplicate %}<div class="notice warning">Possible duplicate found: {{ duplicate.text|truncatechars:180 }}. Review it, then choose “Add question to batch” again to keep another copy. If you attached an image, it has been held for this confirmation.</div>{% endif %}
+{% if duplicate %}<div class="notice warning">Possible duplicate found: {{ duplicate.text|truncatechars:180 }}. Review it, then choose “Add Next Question” again to keep another copy. If you attached an image, it has been held for this confirmation.</div>{% endif %}
 {% if batch_enabled %}
   <section class="glass-card question-batch-panel" aria-labelledby="questionBatchHeading">
     <div class="question-batch-header">
@@ -40,7 +40,7 @@
     {% include 'portal/question_editor_fields.html' with form=form %}
     <div class="question-editor-actions">
       <a class="btn btn-glass" href="{% url 'question_list' %}">{% if batch_count %}Leave builder{% else %}Cancel{% endif %}</a>
-      <button class="btn btn-primary" type="submit">{% if batch_enabled %}＋ Add to batch & create another{% else %}{{ submit_label|default:'Save question' }}{% endif %} <span>→</span></button>
+      <button class="btn btn-primary" type="submit">{% if batch_enabled %}＋ Add Next Question{% else %}{{ submit_label|default:'Save question' }}{% endif %} <span>→</span></button>
     </div>
   </form>
 </div>

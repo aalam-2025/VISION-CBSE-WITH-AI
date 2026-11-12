@@ -1,0 +1,25 @@
+{% extends 'portal/base.html' %}
+{% block title %}VISION Messenger{% endblock %}
+{% block breadcrumb %}VISION Messenger{% endblock %}
+{% block content %}
+<div class="page-heading messenger-heading"><div><div class="eyebrow">CONNECTED LEARNING</div><h1>VISION Messenger</h1><p>Private conversations and group discussions for your learning workspace.</p></div><a class="btn btn-glass" href="{% url 'presence_directory' %}">◉ People & presence</a></div>
+<div class="messenger-layout">
+  <section class="glass-card messenger-main-card">
+    <div class="messenger-section-title"><div><span class="eyebrow">YOUR SPACE</span><h2>Conversations</h2></div><span class="pill">{{ chat_cards|length }} chats</span></div>
+    {% if chat_cards %}<div class="conversation-list">{% for card in chat_cards %}
+      <a class="conversation-card" href="{% url 'messenger_chat' card.conversation.pk %}">
+        <span class="conversation-avatar">{% if card.conversation.kind == 'GROUP' %}◎{% else %}{{ card.title|first|upper }}{% endif %}</span>
+        <span class="conversation-copy"><strong>{{ card.title }}</strong><small>{% if card.last_message %}{% if card.last_message.sender_id == request.user.pk %}You: {% endif %}{{ card.last_message.content|default:card.last_message.attachment_name|truncatechars:72 }}{% else %}{% if card.conversation.kind == 'GROUP' %}Group conversation{% else %}Start your conversation{% endif %}{% endif %}</small><small class="conversation-meta">{% if card.conversation.kind == 'GROUP' %}Group · {{ card.conversation.active_member_count }} members{% else %}{% if card.other_online %}<span data-presence-state="{{ card.other_user.pk }}"><span class="presence-dot online"></span>Online</span>{% else %}<span data-presence-state="{{ card.other_user.pk }}"><span class="presence-dot offline"></span>Offline</span>{% endif %}{% endif %}</small></span>
+        <span class="conversation-end">{% if card.unread %}<b class="unread-badge">{{ card.unread }}</b>{% endif %}{% if card.last_message %}<small>{{ card.last_message.created_at|date:'M j, H:i' }}</small>{% endif %}</span>
+      </a>
+    {% endfor %}</div>{% else %}<div class="messenger-empty"><span>✉</span><strong>No conversations yet</strong><p>Start a personal chat or create a group.</p></div>{% endif %}
+  </section>
+  <aside class="messenger-side-column">
+    <section class="glass-card messenger-side-card"><span class="eyebrow">START A CONVERSATION</span><h2>Personal chat</h2><p>Choose a registered member to begin a private conversation.</p>
+      <div class="contact-list">{% for person in contacts %}<div class="contact-row"><span class="contact-avatar">{{ person.initials }}</span><span class="contact-name"><strong>{{ person.display_name|default:person.username }}</strong><small data-presence-state="{{ person.pk }}">{% if person.is_online_now %}<span class="presence-dot online"></span>Online{% elif person.last_seen_at %}Last seen {{ person.last_seen_at|date:'M j, H:i' }}{% else %}<span class="presence-dot offline"></span>Offline{% endif %}</small></span><form method="post" action="{% url 'start_direct_chat' person.pk %}">{% csrf_token %}<button class="btn btn-glass btn-small" type="submit">Chat</button></form></div>{% empty %}<p class="muted">No other active accounts are available.</p>{% endfor %}</div>
+    </section>
+    <section class="glass-card messenger-side-card"><span class="eyebrow">COLLABORATION</span><h2>Create a group</h2><form method="post" action="{% url 'create_group_chat' %}" class="messenger-form">{% csrf_token %}<label for="groupName">Group name</label><input id="groupName" name="name" maxlength="120" placeholder="e.g. Mathematics Study Group" required><label for="groupMembers">Add members</label><select id="groupMembers" name="members" multiple size="5" required>{% for person in contacts %}<option value="{{ person.pk }}">{{ person.display_name|default:person.username }}</option>{% endfor %}</select><small class="muted">Use Ctrl (Windows) or Command (Mac) to select multiple members.</small><button class="btn btn-primary" type="submit">Create group →</button></form></section>
+    {% if request.user.role == 'OWNER' %}<section class="glass-card messenger-side-card storage-summary"><span class="eyebrow">ATTACHMENT STORAGE</span><h2>{{ chat_storage_mb }} MB</h2><p>Used by chat images and documents.</p><a href="{% url 'chat_storage' %}" class="text-link">Manage chat storage →</a></section>{% endif %}
+  </aside>
+</div>
+{% endblock %}

@@ -4,6 +4,14 @@
 {% block breadcrumb %}Add questions{% endblock %}
 {% block content %}
 <div class="page-heading"><div class="eyebrow">{{ exam.title }}</div><h1>Add questions</h1><p>Add a standard-format question from the shared Question Bank or create one for this draft.</p></div>
+{% if exam_batch_items %}
+<section class="glass-card question-batch-panel" aria-labelledby="examBatchHeading">
+  <div class="question-batch-header"><div><div class="eyebrow">EXAM QUESTION QUEUE</div><h2 id="examBatchHeading">Questions ready to add <span class="question-batch-count">{{ exam_batch_count }}</span></h2><p>Each question has been validated with the same standard-format editor. Save the queue to add them together to this draft.</p></div>
+    <form method="post" class="question-batch-toolbar">{% csrf_token %}<input type="hidden" name="action" value="save_exam_batch"><button class="btn btn-primary" type="submit">Add all {{ exam_batch_count }} to draft →</button></form></div>
+  <div class="question-batch-list">{% for item in exam_batch_items %}<article class="question-batch-item"><div class="question-batch-number">{{ forloop.counter }}</div><div class="question-batch-item-main"><div class="question-batch-item-top"><strong>{{ item.question_type_display }}</strong><span>{{ item.fields.section|default:'No section' }}</span></div><p>{{ item.text_preview|default:'Untitled question' }}</p><small>{{ item.marks_display }} mark{{ item.marks_display|pluralize }}</small></div><form method="post" class="question-batch-remove">{% csrf_token %}<input type="hidden" name="action" value="remove_exam_batch_item"><input type="hidden" name="batch_key" value="{{ item.key }}"><button type="submit" class="btn btn-glass btn-small">Remove</button></form></article>{% endfor %}</div>
+  <div class="question-batch-footer"><span>{{ exam_batch_count }} question{{ exam_batch_count|pluralize }} queued.</span><form method="post">{% csrf_token %}<input type="hidden" name="action" value="clear_exam_batch"><button class="btn btn-glass btn-small" type="submit">Clear queue</button></form></div>
+</section>
+{% endif %}
 {% if auto_selected %}
 <div class="glass-card form-card"><h2>Review automatic selection</h2><p>Uncheck questions you do not want. Drag rows to change their order before confirming.</p><form method="post" id="autoSelectionForm">{% csrf_token %}<input type="hidden" name="action" value="confirm_auto"><div id="autoSelectionRows" class="table-card"><table><thead><tr><th>Keep</th><th>Question</th><th>Subject / Chapter</th></tr></thead><tbody>{% for q in auto_selected %}<tr draggable="true"><td><input type="checkbox" name="question_ids" value="{{ q.pk }}" checked></td><td>{{ q.text|truncatechars:160 }}</td><td>{{ q.subject }} · {{ q.chapter }}</td></tr>{% endfor %}</tbody></table></div><div class="hero-actions"><button class="btn btn-primary">Confirm selected questions</button></div></form><form method="post">{% csrf_token %}<input type="hidden" name="action" value="cancel_auto"><button class="btn btn-glass">Cancel selection</button></form></div>
 {% endif %}
@@ -14,14 +22,15 @@
     <hr><h3>Automatic selection</h3><form method="post">{% csrf_token %}<input type="hidden" name="action" value="auto"><label>Subject</label><input name="subject" placeholder="Exact subject (optional)"><label>Class</label><input name="class_name" placeholder="Exact class (optional)"><label>Chapter</label><input name="chapter" placeholder="Exact chapter (optional)"><label>Topic</label><input name="topic" placeholder="Exact topic (optional)"><label>Number of questions</label><input type="number" name="quantity" min="1" max="100" value="5"><button class="btn btn-primary">Select and preview</button></form>
   </div>
   <div class="glass-card question-editor-card">
-    <h2>Create a question for this examination</h2>
+    <h2>Create questions for this examination</h2><p class="muted">Create one question, click Add Next Question, and continue building the queue. Your questions are added together when you save the queue.</p>
     <form method="post" enctype="multipart/form-data" id="examQuestionEditorForm">
       {% csrf_token %}<input type="hidden" name="action" value="custom">
       {% include 'portal/question_editor_fields.html' with form=form %}
-      <div class="question-editor-actions"><button class="btn btn-primary" type="submit">Add question to draft →</button></div>
+      <div class="question-editor-actions"><button class="btn btn-primary" type="submit">＋ Add Next Question</button></div>
     </form>
   </div>
 </div>
+{% if exam_batch_items %}<div class="question-batch-sticky-save"><span>{{ exam_batch_count }} question{{ exam_batch_count|pluralize }} queued for {{ exam.title }}</span><form method="post">{% csrf_token %}<input type="hidden" name="action" value="save_exam_batch"><button class="btn btn-primary" type="submit">Add all questions to draft →</button></form></div>{% endif %}
 {% endblock %}
 {% block extra_js %}
 <script src="{% static 'portal/js/question-editor.js' %}" defer></script>
