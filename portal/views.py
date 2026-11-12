@@ -34,7 +34,8 @@ from .forms import (SharedPasswordForm, ProfilePasswordForm, InitialSetupForm, U
                     SiteSettingsForm, RecheckForm)
 from .models import (User, SiteConfiguration, LoginThrottle, Question, QuestionImport,
                      Exam, ExamQuestion, ExamGrant, ExamAttempt, ExamAnswer,
-                     Announcement, Notification, RecheckRequest, RecheckItem, TechnicalError)
+                     Announcement, Notification, RecheckRequest, RecheckItem, TechnicalError,
+                     ProgrammingAssignment, ProgrammingSubmission)
 from .storage_utils import storage_metrics, upload_is_allowed
 from .services import (throttle_key, is_throttled, register_failed_login,
                        clear_login_failures, extract_import, auto_grade,
@@ -317,11 +318,19 @@ def dashboard(request):
     assigned = Exam.objects.filter(assigned_students=request.user, status="PUBLISHED").exclude(is_closed=True)
     active_attempts = ExamAttempt.objects.filter(student=request.user, status="IN_PROGRESS")
     published_results = ExamAttempt.objects.filter(status__in=["SUBMITTED", "GRADED"], exam__results_published=True)
+    python_assignments = list(ProgrammingAssignment.objects.filter(
+        assigned_students=request.user, status="PUBLISHED"
+    ).order_by("-published_at", "-created_at")[:6])
+    for programming_assignment in python_assignments:
+        programming_assignment.latest_submission = ProgrammingSubmission.objects.filter(
+            assignment=programming_assignment, student=request.user
+        ).order_by("-version").first()
     return render(request, "portal/student_dashboard.html", {
         "upcoming_exams": assigned.filter(start_at__gt=now),
         "available_exams": assigned.filter(start_at__lte=now),
         "active_attempts": active_attempts,
         "my_results": published_results.filter(student=request.user),
+        "python_assignments": python_assignments,
     })
 
 @login_required

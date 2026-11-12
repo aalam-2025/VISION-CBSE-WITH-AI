@@ -1,4 +1,5 @@
 import secrets
+from decimal import Decimal
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -312,3 +313,135 @@ class RecheckItem(models.Model):
     answer = models.ForeignKey(ExamAnswer, on_delete=models.CASCADE)
     explanation = models.TextField()
     class Meta: unique_together = [("request", "answer")]
+
+
+class ProgrammingAssignment(models.Model):
+    """A multi-question Python assignment, separate from ordinary CBSE exams."""
+    STATUS = [
+        ("DRAFT", "Draft"),
+        ("PUBLISHED", "Published"),
+        ("CLOSED", "Closed"),
+    ]
+
+    title = models.CharField(max_length=180)
+    description = models.TextField(blank=True)
+    instructions = models.TextField(blank=True)
+    status = models.CharField(max_length=12, choices=STATUS, default="DRAFT", db_index=True)
+    start_at = models.DateTimeField(default=timezone.now)
+    due_at = models.DateTimeField(null=True, blank=True)
+    allow_late_submissions = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="programming_assignments_created",
+    )
+    assigned_students = models.ManyToManyField(
+        User, blank=True, related_name="programming_assignments",
+        limit_choices_to={"role": "STUDENT"},
+    )
+    published_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def question_count(self):
+        return self.questions.count()
+
+    @property
+    def total_marks(self):
+        return sum((question.marks for question in self.questions.all()), Decimal("0"))
+
+    @property
+    def is_available_now(self):
+        now = timezone.now()
+        return (
+            self.status == "PUBLISHED"
+            and self.start_at <= now
+            and (self.allow_late_submissions or self.due_at is None or self.due_at >= now)
+        )
+
+
+class ProgrammingQuestion(models.Model):
+    DIFFICULTY = [
+        ("EASY", "Easy"),
+        ("MEDIUM", "Medium"),
+        ("HARD", "Hard"),
+    ]
+
+    assignment = models.ForeignKey(ProgrammingAssignment, on_delete=models.CASCADE, related_name="questions")
+    order = models.PositiveIntegerField(default=0)
+    title = models.CharField(max_length=180)
+    prompt = models.TextField()
+    instructions = models.TextField(blank=True)
+    topic = models.CharField(max_length=120, blank=True)
+    difficulty = models.CharField(max_length=10, choices=DIFFICULTY, default="EASY")
+    marks = models.DecimalField(max_digits=7, decimal_places=2, default=1)
+    starter_code = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["order", "pk"]
+
+    def __str__(self):
+        return f"{self.assignment.title} — {self.title}"
+
+
+class ProgrammingSubmission(models.Model):
+    STATUS = [
+        ("DRAFT", "Draft"),
+        ("SUBMITTED", "Submitted"),
+        ("SUPERSEDED", "Superseded by a newer version"),
+    ]
+
+    assignment = models.ForeignKey(ProgrammingAssignment, on_delete=models.CASCADE, related_name="submissions")
+    student = models.ForeignKey(User, on_delete=models.CASCADE, related_name="programming_submissions")
+    version = models.PositiveIntegerField(default=1)
+    status = models.CharField(max_length=12, choices=STATUS, default="DRAFT", db_index=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-version", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["assignment", "student", "version"],
+                name="uniq_python_submission_version",
+            ),
+            models.UniqueConstraint(
+                fields=["assignment", "student"],
+                condition=models.Q(status="DRAFT"),
+                name="uniq_active_python_draft",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.assignment.title} — {self.student.display_name} — v{self.version}"
+
+
+class ProgrammingAnswer(models.Model):
+    """One student's source-code answer for one programming question/version."""
+    submission = models.ForeignKey(ProgrammingSubmission, on_delete=models.CASCADE, related_name="answers")
+    question = models.ForeignKey(ProgrammingQuestion, on_delete=models.CASCADE, related_name="student_answers")
+    source_code = models.TextField(blank=True)
+    uploaded_filename = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["question__order", "question_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["submission", "question"],
+                name="uniq_python_answer_per_question",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.submission} — {self.question.title}"

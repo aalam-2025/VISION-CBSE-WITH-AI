@@ -1,6 +1,7 @@
 from django.urls import path
 from django.http import HttpResponse
 from . import views
+from . import programming_views
 
 urlpatterns = [
     path("health/", lambda request: HttpResponse("ok"), name="health"),
@@ -9,6 +10,15 @@ urlpatterns = [
     path("", views.profile_select, name="profile_select"),
     path("logout/", views.logout_view, name="logout"),
     path("dashboard/", views.dashboard, name="dashboard"),
+    path("python/", programming_views.python_workspace_home, name="python_workspace_home"),
+    path("python/assignments/create/", programming_views.python_assignment_create, name="python_assignment_create"),
+    path("python/assignments/<int:pk>/", programming_views.python_assignment_detail, name="python_assignment_detail"),
+    path("python/assignments/<int:pk>/publish/", programming_views.python_assignment_publish, name="python_assignment_publish"),
+    path("python/assignments/<int:pk>/close/", programming_views.python_assignment_close, name="python_assignment_close"),
+    path("python/assignments/<int:pk>/open/", programming_views.python_assignment_student, name="python_assignment_student"),
+    path("python/assignments/<int:pk>/revision/", programming_views.python_submission_revision, name="python_submission_revision"),
+    path("python/submissions/<int:submission_pk>/questions/<int:question_pk>/save/", programming_views.python_answer_save, name="python_answer_save"),
+    path("python/submissions/<int:pk>/submit/", programming_views.python_submission_submit, name="python_submission_submit"),
     path("notifications/", views.notification_list, name="notification_list"),
     path("notifications/feed/", views.notification_feed, name="notification_feed"),
     path("notifications/<int:pk>/read/", views.notification_read, name="notification_read"),

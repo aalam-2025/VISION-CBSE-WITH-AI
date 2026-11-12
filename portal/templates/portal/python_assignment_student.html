@@ -1,0 +1,47 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}{{ assignment.title }} · Python Programming{% endblock %}
+{% block breadcrumb %}<a href="{% url 'python_workspace_home' %}">Python Programming</a> / {{ assignment.title }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'portal/css/python_workspace.css' %}">{% endblock %}
+{% block content %}
+<section class="pw-assignment-heading"><div><div class="eyebrow">PYTHON PROGRAMMING ASSIGNMENT</div><h1>{{ assignment.title }}</h1><p>{{ assignment.description }}</p></div><div class="pw-heading-meta"><span>{{ questions|length }} questions</span><span>{{ assignment.total_marks }} marks</span>{% if assignment.due_at %}<span>Due {{ assignment.due_at|date:'d M Y, H:i' }}</span>{% endif %}</div></section>
+{% if assignment.instructions %}<section class="glass-card pw-instructions"><h2>Teacher's instructions</h2><p class="pw-preserve-lines">{{ assignment.instructions }}</p></section>{% endif %}
+{% if submission and submission.status == 'DRAFT' and can_edit %}
+<form method="post" action="{% url 'python_submission_submit' submission.pk %}" id="pw-student-submission-form" class="pw-student-workspace" data-submission-id="{{ submission.pk }}">
+  {% csrf_token %}
+  <div class="pw-workspace-toolbar"><div><strong>Write your Python solutions</strong><small>Each question has its own editor. Your code is saved automatically.</small></div><span class="pw-save-state" id="pw-global-save-state"><span class="pw-save-dot"></span> Draft ready</span></div>
+  <div class="pw-workspace-layout">
+    <aside class="pw-question-sidebar"><div class="pw-question-sidebar-title">QUESTIONS</div><div class="pw-question-nav" id="pw-question-nav">{% for question in questions %}<button type="button" class="pw-question-nav-item{% if forloop.first %} is-active{% endif %}" data-question-target="{{ question.pk }}"><span>{{ forloop.counter }}</span><b>{{ question.title|truncatechars:28 }}</b><small>{{ question.marks }} marks</small></button>{% endfor %}</div><div class="pw-sidebar-note">You can move between questions. Each answer is saved separately.</div></aside>
+    <div class="pw-question-panels">
+      {% for question in questions %}
+      <section class="pw-question-panel{% if not forloop.first %} is-hidden{% endif %}" data-question-panel="{{ question.pk }}">
+        <div class="pw-question-title-row"><div><div class="eyebrow">QUESTION {{ forloop.counter }} OF {{ questions|length }}</div><h2>{{ question.title }}</h2></div><span class="pw-mark-pill">{{ question.marks }} marks</span></div>
+        <p class="pw-question-prompt pw-preserve-lines">{{ question.prompt }}</p>
+        {% if question.instructions %}<div class="pw-question-instructions pw-preserve-lines">{{ question.instructions }}</div>{% endif %}
+        {% if question.topic %}<div class="pw-topic-line"><span>{{ question.topic }}</span><span>{{ question.get_difficulty_display }}</span></div>{% endif %}
+        {% if question.starter_code %}<details class="pw-starter-details"><summary>View optional starter code</summary><pre><code>{{ question.starter_code }}</code></pre></details>{% endif %}
+        <div class="pw-editor-card" data-python-editor data-save-url="{% url 'python_answer_save' submission.pk question.pk %}" data-question-id="{{ question.pk }}" data-readonly="false">
+          <div class="pw-editor-toolbar"><div class="pw-editor-file"><span class="pw-python-file-icon">Py</span><strong>question_{{ forloop.counter }}.py</strong><span class="pw-editor-language">Python</span></div><div class="pw-editor-tools"><span class="pw-editor-save-state" data-editor-save-state>Not saved yet</span><button type="button" class="pw-editor-tool" data-fullscreen title="Toggle fullscreen">⛶ <span>Fullscreen</span></button></div></div>
+          <div class="pw-editor-mount" data-editor-mount></div>
+          <textarea class="pw-editor-fallback" data-code-input name="source_code_{{ question.pk }}" spellcheck="false" autocapitalize="off" autocomplete="off">{% if question.student_answer %}{{ question.student_answer.source_code }}{% else %}{{ question.starter_code }}{% endif %}</textarea>
+          <input type="hidden" data-uploaded-filename name="uploaded_filename_{{ question.pk }}" value="{% if question.student_answer %}{{ question.student_answer.uploaded_filename }}{% endif %}">
+          <div class="pw-editor-footer"><label class="pw-upload-code"><input type="file" accept=".py,text/x-python" data-python-file>＋ Upload .py file</label><span data-file-name>{% if question.student_answer.uploaded_filename %}{{ question.student_answer.uploaded_filename }}{% endif %}</span><span>Line numbers · Python syntax highlighting · No code execution</span></div>
+        </div>
+        <div class="pw-question-move"><button type="button" class="btn btn-glass" data-question-prev {% if forloop.first %}disabled{% endif %}>← Previous</button><span>{{ forloop.counter }} / {{ questions|length }}</span><button type="button" class="btn btn-glass" data-question-next {% if forloop.last %}disabled{% endif %}>Next question →</button></div>
+      </section>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="pw-submit-bar"><div><strong>Ready to submit?</strong><small>Submit your complete assignment when you have finished. You can create a new version later if revisions are allowed.</small></div><button type="submit" class="btn btn-primary" id="pw-submit-assignment">Submit complete assignment →</button></div>
+</form>
+{% elif submission and submission.status != 'DRAFT' %}
+  <section class="glass-card pw-submitted-banner"><div><badge color="success">{{ submission.get_status_display }} · Version {{ submission.version }}</badge><h2>Your code has been submitted</h2><p>Your submitted version is preserved. You can review your saved source code below.</p></div>{% if can_start_revision %}<form method="post" action="{% url 'python_submission_revision' assignment.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit">＋ Start a new revision</button></form>{% elif not is_latest_version %}<a class="btn btn-glass" href="{% url 'python_assignment_student' assignment.pk %}">View latest version</a>{% endif %}</section>
+  {% for question in questions %}<section class="glass-card pw-readonly-answer"><div class="pw-question-title-row"><h2>{{ forloop.counter }}. {{ question.title }}</h2><span class="pw-mark-pill">{{ question.marks }} marks</span></div><p class="pw-question-prompt pw-preserve-lines">{{ question.prompt }}</p><pre class="pw-code-readonly">{% if question.student_answer %}{{ question.student_answer.source_code }}{% else %}(No code submitted for this question.){% endif %}</pre></section>{% endfor %}
+{% elif submission and submission.status == 'DRAFT' and not can_edit %}
+  <div class="notice warning">This assignment is not currently accepting code submissions. Your draft, if any, remains saved.</div>
+{% else %}
+  <div class="notice warning">This assignment is not open yet or is no longer accepting submissions.</div>
+{% endif %}
+{% if submission_history %}<section class="glass-card pw-history-card"><h2>Your submission history</h2><p>Every submitted version is preserved separately.</p>{% for item in submission_history %}<div class="pw-history-row"><div><strong>Version {{ item.version }}</strong><small>{% if item.submitted_at %}Submitted {{ item.submitted_at|date:'d M Y, H:i' }}{% else %}Draft · {{ item.updated_at|date:'d M Y, H:i' }}{% endif %}</small></div><span class="pw-status pw-status-{{ item.status|lower }}">{{ item.get_status_display }}</span><a class="text-link" href="{% url 'python_assignment_student' assignment.pk %}?version={{ item.version }}">View →</a></div>{% endfor %}</section>{% endif %}
+{% endblock %}
+{% block extra_js %}{% if submission and submission.status == 'DRAFT' and can_edit %}<script type="module" src="{% static 'portal/js/python_workspace_editor.js' %}"></script>{% endif %}{% endblock %}

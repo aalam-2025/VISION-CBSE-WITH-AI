@@ -20,6 +20,7 @@
       {% if request.user.is_authenticated %}
         <nav class="side-nav">
           <a href="{% url 'dashboard' %}" class="nav-link">◈ <span>Dashboard</span></a>
+          <a href="{% url 'python_workspace_home' %}" class="nav-link">⌘ <span>Python Programming</span></a>
           {% if request.user.role == 'STUDENT' %}
             <a href="{% url 'student_exams' %}" class="nav-link">▣ <span>My examinations</span></a>
             <a href="{% url 'shared_results' %}" class="nav-link">▤ <span>Shared results</span></a>
