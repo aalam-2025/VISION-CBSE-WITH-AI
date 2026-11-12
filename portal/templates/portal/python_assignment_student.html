@@ -43,5 +43,14 @@
   <div class="notice warning">This assignment is not open yet or is no longer accepting submissions.</div>
 {% endif %}
 {% if submission_history %}<section class="glass-card pw-history-card"><h2>Your submission history</h2><p>Every submitted version is preserved separately.</p>{% for item in submission_history %}<div class="pw-history-row"><div><strong>Version {{ item.version }}</strong><small>{% if item.submitted_at %}Submitted {{ item.submitted_at|date:'d M Y, H:i' }}{% else %}Draft · {{ item.updated_at|date:'d M Y, H:i' }}{% endif %}</small></div><span class="pw-status pw-status-{{ item.status|lower }}">{{ item.get_status_display }}</span><a class="text-link" href="{% url 'python_assignment_student' assignment.pk %}?version={{ item.version }}">View →</a></div>{% endfor %}</section>{% endif %}
+
+{% if own_published_reviews %}
+<section class="glass-card pw-form-section pw-shared-reviews"><h2>Your published evaluations</h2><p>These reviews include your marks, teacher feedback, line comments and suggested corrected code.</p>
+{% for item in own_published_reviews %}<article class="pw-history-row"><div><strong>Version {{ item.submission.version }}</strong><small>Published {{ item.published_at|date:'d M Y, H:i' }} · {{ item.total_awarded }} / {{ item.total_possible }} marks</small></div><a class="btn btn-primary" href="{% url 'python_review_view' item.submission.pk %}">Open your review →</a></article>{% endfor %}</section>
+{% endif %}
+{% if peer_sharing_enabled and peer_reviews %}
+<section class="glass-card pw-form-section pw-shared-reviews"><h2>Published peer reviews</h2><p>Peer sharing is enabled. You can study your classmates' published feedback and corrected examples. Please learn from their work rather than copying it.</p>
+{% for item in peer_reviews %}<article class="pw-history-row"><div><strong>{{ item.submission.student.display_name }}</strong><small>Version {{ item.submission.version }} · {{ item.published_at|date:'d M Y, H:i' }}</small></div><a class="btn btn-glass" href="{% url 'python_review_view' item.submission.pk %}">View peer review →</a></article>{% endfor %}</section>
+{% elif not peer_sharing_enabled %}<div class="pw-review-notice">Peer review sharing is currently disabled by the Owner. You can still access your own published reviews.</div>{% endif %}
 {% endblock %}
 {% block extra_js %}{% if submission and submission.status == 'DRAFT' and can_edit %}<script type="module" src="{% static 'portal/js/python_workspace_editor.js' %}"></script>{% endif %}{% endblock %}

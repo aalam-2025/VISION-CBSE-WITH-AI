@@ -77,6 +77,8 @@ class SiteConfiguration(models.Model):
     # Owner-controlled ordering for the common profile-selection page.
     # Stores active User primary keys in the order they should be displayed.
     profile_card_order = models.JSONField(default=list, blank=True)
+    # Peer review sharing is enabled by default and can be disabled only by an Owner.
+    peer_sharing_enabled = models.BooleanField(default=True)
     maintenance_message = models.CharField(max_length=500, default="VISION CBSE WITH AI is undergoing maintenance. Please try again later.")
     allow_active_exams_during_maintenance = models.BooleanField(default=True)
     site_logo = models.ImageField(upload_to="branding/", blank=True, null=True)
@@ -445,3 +447,72 @@ class ProgrammingAnswer(models.Model):
 
     def __str__(self):
         return f"{self.submission} — {self.question.title}"
+
+
+class ProgrammingReview(models.Model):
+    """Owner-authored evaluation for one immutable student submission version."""
+    submission = models.OneToOneField(
+        ProgrammingSubmission, on_delete=models.CASCADE, related_name="review"
+    )
+    overall_feedback = models.TextField(blank=True)
+    private_notes = models.TextField(blank=True)
+    # The overall result is derived from question marks plus this explicit adjustment.
+    overall_adjustment = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    adjustment_reason = models.CharField(max_length=500, blank=True)
+    is_published = models.BooleanField(default=False, db_index=True)
+    reviewed_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="python_reviews_written"
+    )
+    published_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at", "-pk"]
+
+    @property
+    def question_marks_total(self):
+        return sum((item.marks_awarded for item in self.answer_reviews.select_related("answer__question").all()), Decimal("0"))
+
+    @property
+    def total_awarded(self):
+        return self.question_marks_total + self.overall_adjustment
+
+    @property
+    def total_possible(self):
+        return self.submission.assignment.total_marks
+
+
+class ProgrammingAnswerReview(models.Model):
+    """Question-level score, teacher feedback and corrected code."""
+    review = models.ForeignKey(ProgrammingReview, on_delete=models.CASCADE, related_name="answer_reviews")
+    answer = models.OneToOneField(ProgrammingAnswer, on_delete=models.CASCADE, related_name="teacher_review")
+    marks_awarded = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    feedback = models.TextField(blank=True)
+    corrected_code = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["answer__question__order", "answer_id"]
+
+    def __str__(self):
+        return f"Review: {self.answer}"
+
+
+class ProgrammingLineAnnotation(models.Model):
+    """A teacher comment anchored to a line in the student's original source code."""
+    answer_review = models.ForeignKey(
+        ProgrammingAnswerReview, on_delete=models.CASCADE, related_name="annotations"
+    )
+    line_number = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    comment = models.TextField()
+    created_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="python_line_annotations"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["line_number", "pk"]
+
+    def __str__(self):
+        return f"Line {self.line_number}: {self.comment[:60]}"

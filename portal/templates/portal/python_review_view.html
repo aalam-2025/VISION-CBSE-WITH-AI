@@ -1,0 +1,21 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}Python review · {{ assignment.title }}{% endblock %}
+{% block breadcrumb %}<a href="{% url 'python_workspace_home' %}">Python Programming</a> / Published review{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'portal/css/python_workspace.css' %}">{% endblock %}
+{% block content %}
+<section class="pw-assignment-heading"><div><div class="eyebrow">{% if is_own_review %}YOUR PUBLISHED CODE REVIEW{% else %}PEER LEARNING · PUBLISHED REVIEW{% endif %}</div><h1>{{ submission.student.display_name }} · {{ assignment.title }}</h1><p>Version {{ submission.version }} · Reviewed {{ review.published_at|date:'d M Y, H:i' }}</p></div><div class="pw-heading-meta"><strong class="pw-review-score">{{ review.total_awarded }} / {{ review.total_possible }}</strong><span class="pw-status pw-status-published">Published</span></div></section>
+{% if is_own_review %}<div class="pw-review-notice">This is your published evaluation. Your teacher's private notes are never shown here.</div>{% else %}<div class="pw-review-notice">This review is shared for peer learning. Please use it to learn from feedback and approaches; do not copy another student's work.</div>{% endif %}
+{% for answer_review in answer_reviews %}
+<section class="glass-card pw-form-section pw-review-question">
+  <div class="pw-question-title-row"><div><div class="eyebrow">QUESTION {{ forloop.counter }}</div><h2>{{ answer_review.answer.question.title }}</h2></div><span class="pw-mark-pill">{{ answer_review.marks_awarded }} / {{ answer_review.answer.question.marks }} marks</span></div>
+  <p class="pw-question-prompt pw-preserve-lines">{{ answer_review.answer.question.prompt }}</p>
+  {% if answer_review.feedback %}<div class="pw-published-feedback"><strong>Teacher's feedback</strong><p class="pw-preserve-lines">{{ answer_review.feedback }}</p></div>{% endif %}
+  <label class="pw-review-label">Original submitted code</label><pre class="pw-code-readonly pw-review-code">{{ answer_review.answer.source_code|default:'(No code submitted.)' }}</pre>
+  {% if answer_review.annotations.all %}<div class="pw-annotation-list"><h3>Line-by-line comments</h3>{% for annotation in answer_review.annotations.all %}<article><span>Line {{ annotation.line_number }}</span><p>{{ annotation.comment }}</p></article>{% endfor %}</div>{% endif %}
+  {% if answer_review.corrected_code %}<label class="pw-review-label">Suggested corrected code</label><pre class="pw-code-readonly pw-review-code">{{ answer_review.corrected_code }}</pre>{% endif %}
+</section>
+{% endfor %}
+<section class="glass-card pw-form-section"><div class="eyebrow">OVERALL EVALUATION</div><h2>Assignment score: {{ review.total_awarded }} / {{ review.total_possible }}</h2>{% if review.overall_adjustment %}<p>Adjustment: {{ review.overall_adjustment }}{% if review.adjustment_reason %} · {{ review.adjustment_reason }}{% endif %}</p>{% endif %}{% if review.overall_feedback %}<div class="pw-preserve-lines">{{ review.overall_feedback }}</div>{% endif %}<p class="pw-private-status">Private teacher notes are not included in this published review.</p></section>
+{% if request.user.is_creator %}<div class="pw-inline-actions"><a class="btn btn-primary" href="{% url 'python_submission_review' submission.pk %}">Edit review</a><a class="btn btn-glass" href="{% url 'python_assignment_detail' assignment.pk %}">Back to assignment</a></div>{% else %}<div class="pw-inline-actions"><a class="btn btn-glass" href="{% url 'python_assignment_student' assignment.pk %}">Back to assignment</a></div>{% endif %}
+{% endblock %}
