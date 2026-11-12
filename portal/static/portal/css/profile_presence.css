@@ -64,3 +64,189 @@
 @keyframes profileStatusChange{0%{transform:scale(.94);filter:brightness(1)}45%{transform:scale(1.08);filter:brightness(1.3)}100%{transform:scale(1);filter:brightness(1)}}
 @media(max-width:620px){.profile-presence-grid{gap:11px;margin-top:19px}.profile-presence-tile{min-height:171px;padding:15px 8px 13px}.profile-avatar-wrap{width:78px;height:78px}.profile-avatar-image{width:64px;height:64px;border-radius:20px}.profile-live-summary{gap:7px;padding:7px 10px}.live-summary-note{display:none}.live-summary-divider{display:none}}
 @media(prefers-reduced-motion:reduce){.profile-stage-glow,.profile-stage-heading,.profile-stage-eyebrow .eyebrow-spark,.profile-live-summary,.live-summary-orb,.profile-presence-tile,.profile-avatar-aura,.profile-avatar-orbit,.profile-presence-dot,.profile-presence-dot::after,.profile-login-animated{animation:none!important;transition:none!important}.profile-presence-tile{opacity:1;transform:none}.profile-tile-sheen{display:none}}
+
+
+/* -------------------------------------------------------------------------
+   Phase 3 refinement: responsive, cinematic animated profile-page heading.
+   This block deliberately overrides the global .section-heading flex layout.
+   ------------------------------------------------------------------------- */
+.profile-stage-heading.section-heading{
+  display:grid !important;
+  grid-template-columns:minmax(0,1fr);
+  justify-items:center;
+  align-content:start;
+  gap:0;
+  width:100%;
+  max-width:980px;
+  margin:22px auto 27px;
+  padding:8px 12px 0;
+  text-align:center;
+  position:relative;
+  isolation:isolate;
+}
+.profile-stage-heading::before,
+.profile-stage-heading::after{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  pointer-events:none;
+  border-radius:50%;
+  filter:blur(34px);
+  opacity:.42;
+}
+.profile-stage-heading::before{
+  width:min(48vw,390px);height:110px;top:14px;left:9%;
+  background:radial-gradient(ellipse,rgba(114,84,255,.19),transparent 72%);
+  animation:profileHeadingHalo 8s ease-in-out infinite alternate;
+}
+.profile-stage-heading::after{
+  width:min(42vw,340px);height:100px;top:24px;right:8%;
+  background:radial-gradient(ellipse,rgba(42,198,226,.13),transparent 72%);
+  animation:profileHeadingHalo 9s ease-in-out -3s infinite alternate-reverse;
+}
+.profile-stage-eyebrow{
+  grid-row:1;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex-wrap:wrap;
+  gap:10px;
+  margin:0 0 13px;
+  color:#aaa4ff;
+  font-size:.67rem;
+  line-height:1.4;
+  letter-spacing:.18em;
+  font-weight:800;
+  animation:profileEyebrowReveal .72s cubic-bezier(.2,.75,.25,1) both;
+}
+.profile-eyebrow-separator{color:#56d9ef;padding:0 2px;text-shadow:0 0 12px rgba(86,217,239,.75)}
+.profile-stage-eyebrow .eyebrow-spark{font-size:.9rem;color:#8beaff;text-shadow:0 0 12px rgba(118,115,255,.9)}
+.eyebrow-spark-secondary{animation-delay:.8s}
+.profile-stage-title{
+  grid-row:2;
+  width:100%;
+  max-width:100%;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:center;
+  gap:.03em .23em;
+  margin:0;
+  padding:0 0 4px;
+  color:#f1f3ff;
+  font-family:'Space Grotesk','DM Sans',sans-serif;
+  font-size:clamp(2.35rem,5.15vw,4.15rem);
+  font-weight:700;
+  line-height:1.12;
+  letter-spacing:-.058em;
+  text-align:center;
+  text-wrap:balance;
+  overflow:visible;
+}
+.profile-title-word{
+  display:inline-block;
+  opacity:0;
+  transform:translate3d(0,22px,0) scale(.97);
+  filter:blur(7px);
+  animation:profileTitleWordReveal .88s cubic-bezier(.18,.78,.25,1) forwards;
+}
+.profile-title-word:nth-child(1){animation-delay:.12s}
+.profile-title-word:nth-child(2){animation-delay:.27s}
+.profile-title-word:nth-child(3){animation-delay:.42s}
+.profile-title-highlight{
+  color:transparent;
+  background:linear-gradient(100deg,#a99cff 4%,#e2dfff 32%,#69e4f5 58%,#a99cff 82%);
+  background-size:230% 100%;
+  background-position:0% 50%;
+  -webkit-background-clip:text;
+  background-clip:text;
+  animation:profileTitleWordReveal .88s .27s cubic-bezier(.18,.78,.25,1) forwards,profileTitleShimmer 6.5s 1.35s ease-in-out infinite;
+  filter:drop-shadow(0 0 17px rgba(119,105,255,.13));
+}
+.profile-title-comet{
+  align-self:flex-start;
+  display:inline-block;
+  margin:-.05em 0 0 .06em;
+  color:#8cecff;
+  font-size:.28em;
+  line-height:1;
+  text-shadow:0 0 9px #69ddf4,0 0 22px rgba(126,103,255,.8);
+  opacity:0;
+  transform:translate(-7px,8px) rotate(-35deg) scale(.5);
+  animation:profileCometReveal .7s .7s cubic-bezier(.2,.8,.2,1) forwards,profileCometFloat 3.8s 1.5s ease-in-out infinite;
+}
+.profile-title-underline{
+  grid-row:3;
+  position:relative;
+  width:min(230px,45vw);
+  height:3px;
+  margin:12px auto 12px;
+  overflow:hidden;
+  border-radius:999px;
+  background:linear-gradient(90deg,transparent,rgba(132,119,255,.35),rgba(83,216,239,.35),transparent);
+  transform:scaleX(.2);
+  transform-origin:center;
+  animation:profileUnderlineReveal .9s .62s cubic-bezier(.2,.8,.2,1) forwards;
+}
+.profile-title-underline span{
+  position:absolute;inset:0 auto 0 0;width:38%;border-radius:inherit;
+  background:linear-gradient(90deg,transparent,#b8aaff,#71e9f3,transparent);
+  box-shadow:0 0 13px rgba(118,221,245,.85);
+  animation:profileUnderlineSweep 3.8s 1.55s ease-in-out infinite;
+}
+.profile-stage-subtitle{
+  grid-row:4;
+  max-width:min(100%,590px);
+  margin:0 auto;
+  padding:0 8px;
+  color:#a8b5d5;
+  font-size:clamp(.82rem,1.15vw,.96rem);
+  line-height:1.65;
+  text-align:center;
+  text-wrap:balance;
+  opacity:0;
+  transform:translateY(10px);
+  animation:profileSubtitleReveal .72s .56s ease forwards;
+}
+.profile-stage-heading .profile-live-summary{
+  grid-row:5;
+  justify-self:center;
+  max-width:100%;
+  margin:16px auto 0;
+  flex-wrap:wrap;
+  justify-content:center;
+  opacity:0;
+  transform:translateY(9px) scale(.97);
+  animation:profileSummaryReveal .75s .72s cubic-bezier(.2,.75,.25,1) forwards;
+}
+@keyframes profileEyebrowReveal{from{opacity:0;transform:translateY(-12px);letter-spacing:.28em}to{opacity:1;transform:translateY(0);letter-spacing:.18em}}
+@keyframes profileTitleWordReveal{to{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}}
+@keyframes profileTitleShimmer{0%,68%,100%{background-position:0% 50%}82%{background-position:100% 50%}}
+@keyframes profileCometReveal{to{opacity:1;transform:translate(0,0) rotate(0) scale(1)}}
+@keyframes profileCometFloat{0%,100%{translate:0 0;rotate:0deg}50%{translate:0 -5px;rotate:18deg}}
+@keyframes profileUnderlineReveal{to{transform:scaleX(1)}}
+@keyframes profileUnderlineSweep{0%,22%{transform:translateX(-120%);opacity:0}38%{opacity:1}72%{transform:translateX(360%);opacity:.9}90%,100%{transform:translateX(360%);opacity:0}}
+@keyframes profileSubtitleReveal{to{opacity:1;transform:translateY(0)}}
+@keyframes profileSummaryReveal{to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes profileHeadingHalo{from{transform:translate3d(-12px,0,0) scale(.92)}to{transform:translate3d(15px,8px,0) scale(1.1)}}
+
+@media(max-width:760px){
+  .profile-stage-heading.section-heading{margin:15px auto 22px;padding:5px 4px 0;gap:0}
+  .profile-stage-eyebrow{font-size:.61rem;letter-spacing:.13em;gap:8px;margin-bottom:12px}
+  .profile-stage-title{font-size:clamp(2.05rem,8.2vw,3.05rem);line-height:1.13;letter-spacing:-.052em;gap:.02em .2em}
+  .profile-title-underline{margin:10px auto 10px;width:min(190px,52vw)}
+  .profile-stage-subtitle{max-width:34rem;font-size:.82rem;line-height:1.55}
+  .profile-stage-heading .profile-live-summary{margin-top:13px}
+}
+@media(max-width:390px){
+  .profile-stage-eyebrow{font-size:.56rem;letter-spacing:.1em;gap:6px}
+  .profile-stage-title{font-size:clamp(1.9rem,8.4vw,2.3rem);gap:.02em .16em}
+  .profile-stage-subtitle{font-size:.78rem}
+  .profile-stage-heading .profile-live-summary{gap:6px;padding:7px 9px}
+  .live-summary-label{font-size:.54rem}
+  .profile-live-summary strong{font-size:.64rem}
+}
+@media(prefers-reduced-motion:reduce){
+  .profile-stage-heading::before,.profile-stage-heading::after,.profile-stage-eyebrow,.profile-title-word,.profile-title-highlight,.profile-title-comet,.profile-title-underline,.profile-title-underline span,.profile-stage-subtitle,.profile-stage-heading .profile-live-summary{animation:none!important;transition:none!important;filter:none!important;opacity:1!important;transform:none!important;translate:none!important;rotate:none!important}
+  .profile-title-highlight{background:none;color:#bdb4ff;-webkit-text-fill-color:currentColor}
+}
