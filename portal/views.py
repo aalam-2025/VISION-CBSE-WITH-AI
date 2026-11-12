@@ -250,6 +250,14 @@ def _profile_users_in_saved_order():
 
 def profile_select(request):
     users = _profile_users_in_saved_order()
+    # Presence is displayed on the common profile-selection page. A profile is
+    # considered online while its authenticated session has sent a heartbeat
+    # within the same 90-second window used by VISION Messenger.
+    presence_cutoff = timezone.now() - timedelta(seconds=90)
+    for profile in users:
+        profile.is_online_now = bool(
+            profile.last_seen_at and profile.last_seen_at >= presence_cutoff
+        )
     selected = None
     form = ProfilePasswordForm()
     if request.method == "POST":

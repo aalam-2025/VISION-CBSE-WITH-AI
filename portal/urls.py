@@ -25,6 +25,7 @@ urlpatterns = [
     path("python/peer-sharing/", programming_views.python_peer_sharing_toggle, name="python_peer_sharing_toggle"),
     path("python/analytics/", programming_views.python_analytics, name="python_analytics"),
     path("presence/", messenger_views.presence_directory, name="presence_directory"),
+    path("profile-presence/feed/", messenger_views.profile_presence_feed, name="profile_presence_feed"),
     path("presence/ping/", messenger_views.presence_ping, name="presence_ping"),
     path("presence/feed/", messenger_views.presence_feed, name="presence_feed"),
     path("messenger/", messenger_views.messenger_home, name="messenger_home"),

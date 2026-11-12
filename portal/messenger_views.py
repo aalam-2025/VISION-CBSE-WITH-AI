@@ -89,6 +89,35 @@ def presence_ping(request):
     return JsonResponse({"ok": True, "online": True})
 
 
+def profile_presence_feed(request):
+    """Return profile availability to visitors who passed the shared site gate.
+
+    This endpoint is intentionally usable before individual profile login so
+    the common profile-selection screen can refresh status badges. It does not
+    accept or update a user heartbeat; only authenticated sessions establish
+    a profile's online presence.
+    """
+    if not request.session.get("site_gate_ok"):
+        return JsonResponse({"detail": "Website access is required."}, status=403)
+    if request.method != "GET":
+        return JsonResponse({"detail": "GET required."}, status=405)
+
+    now = timezone.now()
+    cutoff = now - timedelta(seconds=PRESENCE_ONLINE_SECONDS)
+    profiles = User.objects.filter(is_active=True).values(
+        "pk", "last_seen_at"
+    )
+    rows = []
+    for profile in profiles:
+        last_seen = profile["last_seen_at"]
+        rows.append({
+            "id": profile["pk"],
+            "online": bool(last_seen and last_seen >= cutoff),
+            "last_seen": last_seen.isoformat() if last_seen else None,
+        })
+    return JsonResponse({"users": rows, "server_time": now.isoformat()})
+
+
 @login_required
 def presence_directory(request):
     _heartbeat(request.user)
