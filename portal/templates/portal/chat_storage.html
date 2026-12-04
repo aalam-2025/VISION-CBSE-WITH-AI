@@ -1,0 +1,10 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}Chat Storage{% endblock %}
+{% block breadcrumb %}Chat Storage{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'portal/css/messenger.css' %}">{% endblock %}
+{% block content %}
+<div class="page-heading"><div><div class="eyebrow">OWNER CONTROL</div><h1>Chat storage</h1><p>Storage occupied by VISION Messenger attachments. Resetting a conversation for everyone removes its messages and uploaded files.</p></div><a href="{% url 'messenger_home' %}" class="btn btn-glass">← Messenger</a></div>
+<section class="glass-card chat-storage-total"><span class="eyebrow">CURRENT CHAT ATTACHMENT STORAGE</span><h2>{{ total_mb }} MB</h2><p>{{ total_bytes|filesizeformat }} in all conversations.</p></section>
+<section class="glass-card"><div class="messenger-section-title"><div><span class="eyebrow">CONVERSATIONS</span><h2>Storage by conversation</h2></div></div><div class="table-card"><table><thead><tr><th>Conversation</th><th>Messages</th><th>Attachments</th><th>Management</th></tr></thead><tbody>{% for row in conversation_rows %}<tr><td>{% if row.conversation.kind == 'GROUP' %}{{ row.conversation.name }}{% else %}Personal chat #{{ row.conversation.pk }}{% endif %}</td><td>{{ row.message_count }}</td><td>{{ row.attachment_mb }} MB</td><td>{% if row.is_member %}<a class="text-link" href="{% url 'messenger_chat' row.conversation.pk %}">Open chat</a>{% else %}<span class="muted">Not a member</span>{% endif %} <form method="post" action="{% url 'reset_chat_for_everyone' row.conversation.pk %}" class="owner-storage-reset" onsubmit="return confirm('Permanently delete this conversation history and every attachment for all participants? This cannot be undone.')">{% csrf_token %}<input type="hidden" name="confirm_reset" value="RESET"><button class="chat-delete-button" type="submit">Reset for everyone</button></form></td></tr>{% empty %}<tr><td colspan="4">No conversations found.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

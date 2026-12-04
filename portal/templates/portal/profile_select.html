@@ -1,0 +1,114 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}Choose profile · VISION CBSE WITH AI{% endblock %}
+{% block breadcrumb %}Choose profile{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'portal/css/profile_presence.css' %}">
+{% endblock %}
+
+{% block content %}
+<section class="profile-presence-stage" aria-labelledby="profile-title">
+  <div class="profile-stage-glow profile-stage-glow-a" aria-hidden="true"></div>
+  <div class="profile-stage-glow profile-stage-glow-b" aria-hidden="true"></div>
+
+  <div class="section-heading center-heading profile-stage-heading">
+    <div class="eyebrow profile-stage-eyebrow">
+      <span class="eyebrow-spark" aria-hidden="true">✦</span>
+      <span>STEP 02 <span class="profile-eyebrow-separator">·</span> PERSONAL PORTAL</span>
+      <span class="eyebrow-spark eyebrow-spark-secondary" aria-hidden="true">✦</span>
+    </div>
+
+    <h1 id="profile-title" class="profile-stage-title" aria-label="Who's stepping in?">
+      <span class="profile-title-word">Who's</span>
+      <span class="profile-title-word profile-title-highlight">stepping</span>
+      <span class="profile-title-word">in?</span>
+      <span class="profile-title-comet" aria-hidden="true">✦</span>
+    </h1>
+
+    <div class="profile-title-underline" aria-hidden="true"><span></span></div>
+    <p class="profile-stage-subtitle">Select your profile, then enter its individual password.</p>
+
+    <div class="profile-live-summary" role="status" aria-live="polite">
+      <span class="live-summary-orb" aria-hidden="true"></span>
+      <span class="live-summary-label">LIVE PRESENCE</span>
+      <strong data-online-count>Checking profiles…</strong>
+      <span class="live-summary-divider" aria-hidden="true"></span>
+      <span class="live-summary-note">Availability updates automatically</span>
+    </div>
+  </div>
+
+  <div class="profile-grid profile-presence-grid" id="profilePresenceGrid" data-feed-url="{% url 'profile_presence_feed' %}">
+    {% for person in profiles %}
+      <button class="profile-tile profile-presence-tile {% if selected and selected.pk == person.pk %}selected{% endif %}"
+              type="button" data-user-id="{{ person.pk }}" data-user-name="{{ person.display_name }}"
+              data-profile-tile aria-pressed="{% if selected and selected.pk == person.pk %}true{% else %}false{% endif %}">
+        <span class="profile-avatar-wrap" aria-hidden="true">
+          <span class="profile-avatar-aura"></span>
+          <span class="profile-avatar-orbit profile-avatar-orbit-one"></span>
+          <span class="profile-avatar-orbit profile-avatar-orbit-two"></span>
+          {% if person.profile_picture %}
+            <img class="profile-avatar-image" src="{{ person.profile_picture.url }}" alt="">
+          {% else %}
+            <span class="profile-avatar-image profile-initials">{{ person.initials }}</span>
+          {% endif %}
+        </span>
+
+        <b class="profile-display-name">{{ person.display_name }}</b>
+
+        <span class="profile-presence-wrap">
+          <span class="profile-presence {% if person.is_online_now %}is-online{% else %}is-offline{% endif %}"
+                data-profile-presence="{{ person.pk }}" aria-live="polite">
+            <span class="profile-presence-dot" aria-hidden="true"></span>
+            <span data-presence-label>{% if person.is_online_now %}Online{% else %}Offline{% endif %}</span>
+          </span>
+          <small class="profile-last-seen" data-profile-last-seen="{{ person.pk }}">
+            {% if person.is_online_now %}Active now{% elif person.last_seen_at %}Last seen {{ person.last_seen_at|date:"M j, Y, g:i A" }}{% else %}Never online{% endif %}
+          </small>
+        </span>
+        <span class="profile-tile-sheen" aria-hidden="true"></span>
+      </button>
+    {% empty %}
+      <div class="glass-card profile-empty-state">No active profiles are available.</div>
+    {% endfor %}
+  </div>
+
+  <div class="glass-card profile-login profile-login-animated">
+    <div class="profile-login-topline"><span class="login-lock-icon" aria-hidden="true">◈</span><span>SECURE PROFILE ACCESS</span></div>
+    <form method="post" id="profileLogin">
+      {% csrf_token %}
+      <input type="hidden" name="user_id" id="selectedUser" value="{% if selected %}{{ selected.pk }}{% endif %}">
+      <div class="selected-label" id="selectedLabel">{% if selected %}Selected: {{ selected.display_name }}{% else %}Choose a profile above{% endif %}</div>
+      <label for="id_password">Individual portal password</label>
+      {{ form.password }}
+      <button class="btn btn-primary full" type="submit" id="profileContinue" {% if not selected %}disabled{% endif %}>Enter portal <span>→</span></button>
+    </form>
+    <div class="profile-login-footnote"><span aria-hidden="true">✧</span> Your personal learning space awaits.</div>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'portal/js/profile_presence.js' %}" defer></script>
+<script>
+(() => {
+  const tiles = document.querySelectorAll('[data-profile-tile]');
+  const selectedUser = document.getElementById('selectedUser');
+  const selectedLabel = document.getElementById('selectedLabel');
+  const continueButton = document.getElementById('profileContinue');
+  tiles.forEach(tile => tile.addEventListener('click', () => {
+    tiles.forEach(item => {
+      item.classList.remove('selected');
+      item.setAttribute('aria-pressed', 'false');
+    });
+    tile.classList.add('selected');
+    tile.setAttribute('aria-pressed', 'true');
+    selectedUser.value = tile.dataset.userId;
+    selectedLabel.textContent = `Selected: ${tile.dataset.userName}`;
+    continueButton.disabled = false;
+    const password = document.getElementById('id_password');
+    if (password) password.focus({preventScroll: true});
+  }));
+})();
+</script>
+{% endblock %}

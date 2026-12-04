@@ -1,0 +1,73 @@
+{% load static %}<!doctype html>
+<html lang="en" data-theme="{{ request.user.theme_mode|default:'dark' }}" style="--accent: {{ request.user.accent_color|default:'#7c5cff' }}">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}VISION CBSE WITH AI{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'portal/css/app.css' %}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="app-body"{% if request.user.is_authenticated %} data-presence-ping-url="{% url 'presence_ping' %}"{% endif %}>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="grid-overlay"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="{% if request.user.is_authenticated %}{% url 'dashboard' %}{% else %}{% url 'site_entry' %}{% endif %}">
+        {% if site_config and site_config.site_logo %}<img class="brand-upload" src="{{ site_config.site_logo.url }}" alt="VISION CBSE WITH AI">{% else %}<span class="brand-mark">V<span>✦</span></span>{% endif %}<span><b>VISION</b><small>CBSE WITH AI</small></span>
+      </a>
+      <div class="sidebar-label">WORKSPACE</div>
+      {% if request.user.is_authenticated %}
+        <nav class="side-nav">
+          <a href="{% url 'dashboard' %}" class="nav-link">◈ <span>Dashboard</span></a>
+          <a href="{% url 'messenger_home' %}" class="nav-link">✉ <span>VISION Messenger{% if unread_chat_count %}<i class="count-badge">{{ unread_chat_count }}</i>{% endif %}</span></a>
+          <a href="{% url 'presence_directory' %}" class="nav-link">◉ <span>People & Presence</span></a>
+          <a href="{% url 'python_workspace_home' %}" class="nav-link">⌘ <span>Python Programming</span></a>
+          <a href="{% url 'python_analytics' %}" class="nav-link">↗ <span>Python analytics</span></a>
+          {% if request.user.role == 'STUDENT' %}
+            <a href="{% url 'student_exams' %}" class="nav-link">▣ <span>My examinations</span></a>
+            <a href="{% url 'shared_results' %}" class="nav-link">▤ <span>Shared results</span></a>
+          {% else %}
+            <a href="{% url 'exam_list' %}" class="nav-link">▣ <span>Examinations</span></a>
+            <a href="{% url 'question_list' %}" class="nav-link">▦ <span>Question Bank</span></a>
+            <a href="{% url 'submissions_list' %}" class="nav-link">◷ <span>Evaluation</span></a>
+            <a href="{% url 'recheck_admin_list' %}" class="nav-link">↻ <span>Rechecking</span></a>
+            <a href="{% url 'user_list' %}" class="nav-link">♙ <span>Users</span></a>
+            <a href="{% url 'announcement_list' %}" class="nav-link">▧ <span>Announcements</span></a>
+          {% endif %}
+          <a href="{% url 'announcements' %}" class="nav-link">◉ <span>Notice board</span></a>
+          <a href="{% url 'notification_list' %}" class="nav-link">♢ <span>Notifications{% if unread_notification_count %}<i class="count-badge">{{ unread_notification_count }}</i>{% endif %}</span></a>
+          <a href="{% url 'profile_settings' %}" class="nav-link">⚙ <span>My profile</span></a>
+          {% if request.user.role == 'OWNER' %}<div class="sidebar-label sub-label">OWNER CONTROL</div><a href="{% url 'profile_arrangement' %}" class="nav-link">↕ <span>Arrange profile cards</span></a><a href="{% url 'settings' %}" class="nav-link">✧ <span>Website settings</span></a><a href="{% url 'technical_errors' %}" class="nav-link">⚠ <span>Technical errors</span></a><a href="{% url 'manual_backup' %}" class="nav-link">⇩ <span>Manual backup</span></a>{% endif %}
+        </nav>
+      {% else %}
+        <nav class="side-nav"><a href="{% url 'site_entry' %}" class="nav-link">◈ <span>Website access</span></a></nav>
+      {% endif %}
+      <div class="sidebar-bottom"><span class="status-dot"></span><span>Secure academic workspace</span></div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar">
+        <button class="icon-button mobile-menu" id="menuToggle" aria-label="Toggle navigation">☰</button>
+        <div class="breadcrumb">VISION <span>/</span> {% block breadcrumb %}Workspace{% endblock %}</div>
+        <div class="top-actions">
+          {% if request.user.is_authenticated %}
+            <a class="icon-button notification-button" href="{% url 'notification_list' %}" title="Notifications">♢{% if unread_notification_count %}<i></i>{% endif %}</a>{% if site_config and site_config.background_music %}<button class="icon-button" id="musicToggle" type="button" title="Toggle background music">♫</button>{% endif %}
+            <div class="user-mini"><span class="mini-avatar">{{ request.user.initials }}</span><span><b>{{ request.user.display_name }}</b><small>{{ request.user.get_role_display }}</small></span></div>
+            <form method="post" action="{% url 'logout' %}" class="inline-form">{% csrf_token %}<button class="text-link" type="submit">Sign out</button></form>
+          {% else %}<span class="pill">PRIVATE ACCESS</span>{% endif %}
+        </div>
+      </header>
+      <section class="content-area">
+        {% if messages %}<div class="messages">{% for message in messages %}<div class="message {{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+        {% block content %}{% endblock %}
+      </section>
+      <footer class="footer">© {% now "Y" %} VISION CBSE WITH AI <span>Built for focused learning</span></footer>
+    </main>
+  </div>
+  <div class="page-loader" id="pageLoader"><div class="loader-orbit"><span></span><span></span><span></span></div><b>VISION</b><small>Preparing your workspace</small></div>
+  {% if site_config and site_config.background_music %}<audio id="backgroundMusic" src="{{ site_config.background_music.url }}" loop preload="none"></audio>{% endif %}
+  {% if request.user.is_authenticated %}<div id="notificationBridge" data-feed-url="{% url 'notification_feed' %}" data-last-id="{{ latest_notification_id }}"></div>{% endif %}
+  <script src="{% static 'portal/js/app.js' %}" defer></script>
+  {% if request.user.is_authenticated %}<script src="{% static 'portal/js/presence.js' %}" defer></script>{% endif %}
+  {% block extra_js %}{% endblock %}
+</body></html>

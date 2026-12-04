@@ -1,0 +1,7 @@
+{% extends 'portal/base.html' %}
+{% block title %}People & Presence{% endblock %}
+{% block breadcrumb %}People & Presence{% endblock %}
+{% block content %}
+<div class="page-heading"><div><div class="eyebrow">LIVE AVAILABILITY</div><h1>People & Presence</h1><p>Availability updates automatically while members are using VISION CBSE WITH AI.</p></div><a href="{% url 'messenger_home' %}" class="btn btn-primary">Open Messenger →</a></div>
+<section class="glass-card presence-directory" data-presence-directory>{% for person in people %}<article class="presence-person" data-presence-user="{{ person.pk }}"><span class="contact-avatar">{{ person.initials }}</span><div class="presence-person-copy"><strong>{{ person.display_name|default:person.username }}</strong><small>{{ person.get_role_display }}</small></div><span class="presence-state" data-presence-state="{{ person.pk }}">{% if person.is_online_now %}<i class="presence-dot online"></i>Online{% elif person.last_seen_at %}<i class="presence-dot offline"></i>Last seen {{ person.last_seen_at|date:'M j, H:i' }}{% else %}<i class="presence-dot offline"></i>Offline{% endif %}</span>{% if person.pk != request.user.pk %}<form method="post" action="{% url 'start_direct_chat' person.pk %}">{% csrf_token %}<button type="submit" class="btn btn-glass btn-small">Message</button></form>{% endif %}</article>{% endfor %}</section>
+{% endblock %}

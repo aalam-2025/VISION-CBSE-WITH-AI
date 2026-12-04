@@ -1,0 +1,36 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}Python Programming · VISION CBSE WITH AI{% endblock %}
+{% block breadcrumb %}Python Programming{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'portal/css/python_workspace.css' %}">{% endblock %}
+{% block content %}
+<section class="pw-hero">
+  <div class="pw-hero-copy">
+    <div class="eyebrow">OWNER PROGRAMMING WORKSPACE</div>
+    <h1>Python Programming</h1>
+    <p>Create multi-question programming assignments, publish them to students and track every submission from one dedicated workspace.</p>
+    <div class="pw-hero-actions"><a class="btn btn-primary" href="{% url 'python_assignment_create' %}">＋ Create programming assignment</a><a class="btn btn-glass" href="#pw-assignments">View assignments</a><a class="btn btn-glass" href="{% url 'python_analytics' %}">Performance analytics</a></div>
+  </div>
+  <div class="pw-hero-mark"><span>Py</span></div>
+</section>
+<section class="glass-card pw-peer-sharing-card"><div><strong>Peer review sharing</strong><p>{% if peer_sharing_enabled %}Enabled — students can view each other's complete published reviews.{% else %}Disabled — students can view only their own published reviews.{% endif %}</p><small>Only published reviews are shared. Private notes, drafts and unpublished evaluations remain private.</small></div>{% if request.user.role == 'OWNER' %}<form method="post" action="{% url 'python_peer_sharing_toggle' %}">{% csrf_token %}<input type="hidden" name="enabled" value="{% if peer_sharing_enabled %}0{% else %}1{% endif %}"><button class="btn {% if peer_sharing_enabled %}btn-glass{% else %}btn-primary{% endif %}" type="submit" onclick="return confirm('Change peer review sharing for students?')">{% if peer_sharing_enabled %}Disable sharing{% else %}Enable sharing{% endif %}</button></form>{% else %}<span class="pw-status pw-status-{% if peer_sharing_enabled %}published{% else %}draft{% endif %}">{% if peer_sharing_enabled %}Enabled{% else %}Disabled{% endif %}</span>{% endif %}</section>
+<section class="pw-stats-grid">
+  <article class="pw-stat"><span>ASSIGNMENTS</span><strong>{{ assignment_count }}</strong><small>Created in your workspace</small></article>
+  <article class="pw-stat"><span>PENDING SUBMISSIONS</span><strong>{{ pending_count }}</strong><small>Awaiting manual code review</small></article>
+  <article class="pw-stat"><span>ACTIVE STUDENTS</span><strong>{{ student_count }}</strong><small>Available student profiles</small></article>
+</section>
+<div class="section-heading row-heading" id="pw-assignments"><div><div class="eyebrow">YOUR PROGRAMMING WORK</div><h2>Assignments</h2></div><a class="btn btn-primary" href="{% url 'python_assignment_create' %}">＋ New assignment</a></div>
+<div class="pw-assignment-grid">
+  {% for assignment in assignments %}
+    <a class="pw-assignment-card glass-card" href="{% url 'python_assignment_detail' assignment.pk %}">
+      <div class="pw-card-top"><span class="pw-status pw-status-{{ assignment.status|lower }}">{{ assignment.get_status_display }}</span><span class="pw-card-icon">⌘</span></div>
+      <h3>{{ assignment.title }}</h3>
+      <p>{{ assignment.description|default:'Python programming assignment'|truncatechars:130 }}</p>
+      <div class="pw-card-meta"><span>{{ assignment.workspace_question_count }} question(s)</span><span>{{ assignment.workspace_submission_count }} version(s) submitted</span></div>
+      <span class="text-link">Manage assignment →</span>
+    </a>
+  {% empty %}
+    <div class="empty-state glass-card"><h3>No programming assignments yet</h3><p>Create your first multi-question Python assignment for Fatima and Sabreen.</p><a class="btn btn-primary" href="{% url 'python_assignment_create' %}">Create first assignment</a></div>
+  {% endfor %}
+</div>
+{% endblock %}

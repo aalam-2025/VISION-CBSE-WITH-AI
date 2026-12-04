@@ -1,0 +1,48 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}Create Python assignment · VISION CBSE WITH AI{% endblock %}
+{% block breadcrumb %}<a href="{% url 'python_workspace_home' %}">Python Programming</a> / Create assignment{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'portal/css/python_workspace.css' %}">{% endblock %}
+{% block content %}
+<div class="page-heading"><div class="eyebrow">PYTHON WORKSPACE · OWNER</div><h1>Create programming assignment</h1><p>Create one assignment containing multiple independent Python programming questions.</p></div>
+<form method="post" class="pw-form" id="pw-assignment-create-form">
+  {% csrf_token %}
+  <section class="glass-card pw-form-section"><div class="pw-section-heading"><span class="pw-step">01</span><div><h2>Assignment details</h2><p>Set the title, instructions, deadline and students.</p></div></div>
+    {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="pw-field"><label for="{{ form.title.id_for_label }}">Assignment title</label>{{ form.title }}{{ form.title.errors }}</div>
+    <div class="pw-field"><label for="{{ form.description.id_for_label }}">Short description</label>{{ form.description }}{{ form.description.errors }}</div>
+    <div class="pw-field"><label for="{{ form.instructions.id_for_label }}">Instructions for students</label>{{ form.instructions }}{{ form.instructions.errors }}</div>
+    <div class="pw-form-grid"><div class="pw-field"><label for="{{ form.due_at.id_for_label }}">{{ form.due_at.label }}</label>{{ form.due_at }}{{ form.due_at.errors }}</div><div class="pw-field pw-checkbox-field"><label>{{ form.allow_late_submissions }} Allow late submissions</label>{{ form.allow_late_submissions.errors }}</div></div>
+    <div class="pw-field"><label>{{ form.assigned_students.label }}</label><div class="pw-student-picker">{{ form.assigned_students }}</div>{{ form.assigned_students.errors }}<small>Select Fatima, Sabreen or both. Only selected students receive this assignment.</small></div>
+  </section>
+  <section class="glass-card pw-form-section pw-question-builder-section"><div class="pw-section-heading"><span class="pw-step">02</span><div><h2>Programming questions</h2><p>Add as many questions as needed. Each question will get its own Python editor for students.</p></div></div>
+    {{ question_formset.management_form }}
+    {% if question_formset.non_form_errors %}<div class="notice error">{{ question_formset.non_form_errors }}</div>{% endif %}
+    <div id="pw-question-form-list">
+      {% for qform in question_formset.forms %}
+        <article class="pw-question-form-card" data-question-form>
+          <div class="pw-question-form-head"><strong>Question <span data-question-number>{{ forloop.counter }}</span></strong><button type="button" class="pw-remove-question" data-remove-question>Remove</button></div>
+          <span class="pw-delete-field">{{ qform.DELETE }}</span>
+          <div class="pw-form-grid"><div class="pw-field pw-field-wide"><label>{{ qform.title.label }}</label>{{ qform.title }}{{ qform.title.errors }}</div><div class="pw-field"><label>{{ qform.topic.label }}</label>{{ qform.topic }}{{ qform.topic.errors }}</div><div class="pw-field"><label>{{ qform.difficulty.label }}</label>{{ qform.difficulty }}{{ qform.difficulty.errors }}</div><div class="pw-field"><label>{{ qform.marks.label }}</label>{{ qform.marks }}{{ qform.marks.errors }}</div></div>
+          <div class="pw-field"><label>{{ qform.prompt.label }}</label>{{ qform.prompt }}{{ qform.prompt.errors }}</div>
+          <div class="pw-field"><label>{{ qform.instructions.label }}</label>{{ qform.instructions }}{{ qform.instructions.errors }}</div>
+          <div class="pw-field"><label>{{ qform.starter_code.label }}</label>{{ qform.starter_code }}{{ qform.starter_code.errors }}<small>Optional. Starter code is shown to students inside their embedded editor.</small></div>
+        </article>
+      {% endfor %}
+    </div>
+    <template id="pw-empty-question-template">
+      <article class="pw-question-form-card" data-question-form>
+        <div class="pw-question-form-head"><strong>Question <span data-question-number>__number__</span></strong><button type="button" class="pw-remove-question" data-remove-question>Remove</button></div>
+        <span class="pw-delete-field">{{ question_formset.empty_form.DELETE }}</span>
+        <div class="pw-form-grid"><div class="pw-field pw-field-wide"><label>{{ question_formset.empty_form.title.label }}</label>{{ question_formset.empty_form.title }}</div><div class="pw-field"><label>{{ question_formset.empty_form.topic.label }}</label>{{ question_formset.empty_form.topic }}</div><div class="pw-field"><label>{{ question_formset.empty_form.difficulty.label }}</label>{{ question_formset.empty_form.difficulty }}</div><div class="pw-field"><label>{{ question_formset.empty_form.marks.label }}</label>{{ question_formset.empty_form.marks }}</div></div>
+        <div class="pw-field"><label>{{ question_formset.empty_form.prompt.label }}</label>{{ question_formset.empty_form.prompt }}</div>
+        <div class="pw-field"><label>{{ question_formset.empty_form.instructions.label }}</label>{{ question_formset.empty_form.instructions }}</div>
+        <div class="pw-field"><label>{{ question_formset.empty_form.starter_code.label }}</label>{{ question_formset.empty_form.starter_code }}<small>Optional starter code shown inside the student's editor.</small></div>
+      </article>
+    </template>
+    <div class="pw-add-question-row"><button type="button" class="btn btn-glass" id="pw-add-question">＋ Add another question</button><span>Up to 50 questions per assignment</span></div>
+  </section>
+  <div class="pw-form-actions"><a class="btn btn-glass" href="{% url 'python_workspace_home' %}">Cancel</a><button class="btn btn-primary" type="submit">Save assignment draft →</button></div>
+</form>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'portal/js/python_assignment_builder.js' %}" defer></script>{% endblock %}

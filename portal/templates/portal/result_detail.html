@@ -1,0 +1,32 @@
+{% extends 'portal/base.html' %}
+{% load portal_tags %}
+{% block title %}Result · {{ attempt.exam.title }}{% endblock %}
+{% block breadcrumb %}Result{% endblock %}
+{% block content %}
+<div class="page-heading row-heading">
+  <div><div class="eyebrow">PUBLISHED RESULT · {{ attempt.student.display_name }}</div><h1>{{ attempt.exam.title }}</h1><p>{{ attempt.exam.subject }}</p></div>
+  <a class="btn btn-primary" href="{% url 'download_result_pdf' attempt.pk %}">⇩ Download PDF</a>
+</div>
+<div class="result-hero glass-card">
+  <div><small>FINAL SCORE</small><div class="score-number">{{ attempt.total_awarded }} <span>/ {{ total }}</span></div></div>
+  <div><small>PERCENTAGE</small><div class="score-number">{{ percentage|floatformat:2 }}<span>%</span></div></div>
+  <div><small>GRADE</small><div class="score-number">{{ grade }}</div><small>{% if passed %}PASS{% else %}FAIL{% endif %}</small></div>
+</div>
+<div class="section-heading row-heading"><h2>Evaluated answer sheet</h2>{% if request.user.role == 'STUDENT' and attempt.student_id == request.user.pk %}<a class="btn btn-glass" href="{% url 'create_recheck' attempt.pk %}">Request rechecking</a>{% endif %}</div>
+{% for a in answers %}
+  <div class="glass-card answer-sheet-card">
+    <div class="card-top"><span class="status-pill">Question {{ forloop.counter }} · {{ a.question.get_question_type_display }}</span><b>{{ a.marks_awarded }} / {{ a.question.marks }} marks</b></div>
+    {% if a.question.passage %}<div class="case-passage"><b>Supporting material</b><p>{{ a.question.passage|linebreaksbr }}</p></div>{% endif %}
+    {% if a.question.question_type == 'ASSERTION_REASON' %}<div class="assertion-reason-block"><p><b>Assertion (A):</b> {{ a.question.question_data.assertion|linebreaksbr }}</p><p><b>Reason (R):</b> {{ a.question.question_data.reason|linebreaksbr }}</p></div>{% endif %}
+    {% if a.question.answer_type == 'FILL_BLANK' %}<h3>{{ a.question.text|blank_prompt|linebreaksbr }}</h3>{% else %}<h3>{{ a.question.text|linebreaksbr }}</h3>{% endif %}
+    {% if a.question.image %}<img class="question-image" src="{{ a.question.image.url }}" alt="Question diagram">{% endif %}
+    {% if a.question.question_type == 'DATA_INTERPRETATION' and a.question.question_data.table.headers %}<div class="table-card question-data-table"><table><thead><tr>{% for head in a.question.question_data.table.headers %}<th>{{ head }}</th>{% endfor %}</tr></thead><tbody>{% for row in a.question.question_data.table.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>{% endif %}
+    <p><b>Your answer:</b> {{ a.question|question_answer_display:a.answer }}</p>
+    {% if a.question.correct_answer %}<p><b>Correct answer:</b> {{ a.question|question_answer_display:a.question.correct_answer }}</p>{% endif %}
+    {% if a.question.question_data.sample_answer %}<p><b>Suggested answer:</b> {{ a.question.question_data.sample_answer|linebreaksbr }}</p>{% endif %}
+    {% if a.question.question_data.rubric %}<p><b>Marking guidance:</b> {{ a.question.question_data.rubric|linebreaksbr }}</p>{% endif %}
+    {% if a.feedback %}<div class="feedback-box"><b>Examiner comment</b><p>{{ a.feedback }}</p></div>{% endif %}
+  </div>
+{% endfor %}
+{% if recheck_requests %}<div class="section-heading"><h2>Your rechecking requests</h2></div>{% for request_item in recheck_requests %}<div class="glass-card notification-card"><b>{{ request_item.get_status_display }}</b><small>{{ request_item.created_at|date:'d M Y, H:i' }}</small></div>{% endfor %}{% endif %}
+{% endblock %}

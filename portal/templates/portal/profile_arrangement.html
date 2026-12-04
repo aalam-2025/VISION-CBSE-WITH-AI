@@ -1,0 +1,109 @@
+{% extends 'portal/base.html' %}
+{% block title %}Arrange profile cards · VISION CBSE WITH AI{% endblock %}
+{% block breadcrumb %}Arrange profile cards{% endblock %}
+{% block content %}
+<div class="page-heading">
+  <div class="eyebrow">OWNER CONTROL · AMAN ONLY</div>
+  <h1>Arrange profile cards</h1>
+  <p>Choose the order everyone will see on the common profile-selection page. Only you can change and save this arrangement.</p>
+</div>
+<div class="glass-card form-card profile-arrangement-card">
+  <div class="row-heading">
+    <div><h2>Profile order</h2><p class="muted">Drag a card to move it. On a touch screen, use the Move up and Move down buttons.</p></div>
+    <span class="pill">OWNER ONLY</span>
+  </div>
+  <form method="post" id="profileArrangementForm">
+    {% csrf_token %}
+    <input type="hidden" name="profile_order" id="profileOrderInput" value="{{ profile_order_json }}">
+    <ol class="profile-order-list" id="profileOrderList" aria-label="Profile card order">
+      {% for person in profiles %}
+      <li class="profile-order-item" draggable="true" data-profile-id="{{ person.pk }}">
+        <span class="profile-order-grip" aria-hidden="true" title="Drag to reorder">⠿</span>
+        {% if person.profile_picture %}<img class="profile-order-avatar" src="{{ person.profile_picture.url }}" alt="">{% else %}<span class="profile-order-avatar profile-order-initials">{{ person.initials }}</span>{% endif %}
+        <span class="profile-order-name"><b>{{ person.display_name }}</b><small>{{ person.get_role_display }}</small></span>
+        <span class="profile-order-actions">
+          <button class="btn btn-glass small-btn" type="button" data-move="up" aria-label="Move {{ person.display_name }} up">↑ <span>Move up</span></button>
+          <button class="btn btn-glass small-btn" type="button" data-move="down" aria-label="Move {{ person.display_name }} down">↓ <span>Move down</span></button>
+        </span>
+      </li>
+      {% empty %}
+      <li class="empty-state">No active profiles are available.</li>
+      {% endfor %}
+    </ol>
+    <div class="profile-order-footer">
+      <p class="muted">The saved order is shared by everyone and remains in the database across logins and devices.</p>
+      <button class="btn btn-primary" type="submit">Save arrangement <span>→</span></button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  const list = document.getElementById("profileOrderList");
+  const form = document.getElementById("profileArrangementForm");
+  const input = document.getElementById("profileOrderInput");
+  if (!list || !form || !input) return;
+
+  let draggedItem = null;
+  const items = () => Array.from(list.querySelectorAll(".profile-order-item"));
+  const syncOrder = () => {
+    input.value = JSON.stringify(items().map((item) => Number(item.dataset.profileId)));
+    items().forEach((item, index) => {
+      item.querySelectorAll("[data-move]").forEach((button) => {
+        button.disabled = (button.dataset.move === "up" && index === 0) ||
+          (button.dataset.move === "down" && index === items().length - 1);
+      });
+    });
+  };
+
+  list.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-move]");
+    if (!button) return;
+    const item = button.closest(".profile-order-item");
+    if (!item) return;
+    if (button.dataset.move === "up" && item.previousElementSibling) {
+      list.insertBefore(item, item.previousElementSibling);
+    } else if (button.dataset.move === "down" && item.nextElementSibling) {
+      list.insertBefore(item.nextElementSibling, item);
+    }
+    syncOrder();
+  });
+
+  list.addEventListener("dragstart", (event) => {
+    const item = event.target.closest(".profile-order-item");
+    if (!item) return;
+    draggedItem = item;
+    item.classList.add("dragging");
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", item.dataset.profileId);
+    }
+  });
+
+  list.addEventListener("dragover", (event) => {
+    if (!draggedItem) return;
+    event.preventDefault();
+    const target = event.target.closest(".profile-order-item");
+    if (!target || target === draggedItem) return;
+    const box = target.getBoundingClientRect();
+    const insertAfter = event.clientY > box.top + box.height / 2;
+    list.insertBefore(draggedItem, insertAfter ? target.nextSibling : target);
+  });
+
+  list.addEventListener("drop", (event) => {
+    if (draggedItem) event.preventDefault();
+    syncOrder();
+  });
+
+  list.addEventListener("dragend", () => {
+    if (draggedItem) draggedItem.classList.remove("dragging");
+    draggedItem = null;
+    syncOrder();
+  });
+
+  form.addEventListener("submit", syncOrder);
+  syncOrder();
+})();
+</script>
+{% endblock %}

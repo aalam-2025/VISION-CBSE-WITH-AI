@@ -1,0 +1,38 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}Review {{ submission.student.display_name }} · {{ assignment.title }}{% endblock %}
+{% block breadcrumb %}<a href="{% url 'python_workspace_home' %}">Python Programming</a> / <a href="{% url 'python_assignment_detail' assignment.pk %}">{{ assignment.title }}</a> / Code review{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'portal/css/python_workspace.css' %}">{% endblock %}
+{% block content %}
+<section class="pw-assignment-heading"><div><div class="eyebrow">OWNER CODE-REVIEW CENTRE</div><h1>{{ submission.student.display_name }} · Version {{ submission.version }}</h1><p>{{ assignment.title }} · Submitted {{ submission.submitted_at|date:'d M Y, H:i' }}</p></div><div class="pw-heading-meta"><span>{{ assignment.total_marks }} total marks</span><span class="pw-status pw-status-{% if review and review.is_published %}published{% else %}draft{% endif %}">{% if review and review.is_published %}Published review{% else %}Private review draft{% endif %}</span></div></section>
+<div class="pw-review-notice"><strong>Reviewing a saved submission version.</strong> The student's original source code is read-only. Your corrections, scores and annotations are stored separately and never replace the submitted code.</div>
+<form method="post" class="pw-review-form">
+  {% csrf_token %}
+  {% for question in questions %}
+    <section class="glass-card pw-form-section pw-review-question">
+      <div class="pw-question-title-row"><div><div class="eyebrow">QUESTION {{ forloop.counter }}</div><h2>{{ question.title }}</h2></div><span class="pw-mark-pill">{{ question.marks }} marks</span></div>
+      <p class="pw-question-prompt pw-preserve-lines">{{ question.prompt }}</p>
+      <div class="pw-review-code-grid">
+        <div><label class="pw-review-label">Student's original code</label><pre class="pw-code-readonly pw-review-code">{{ question.review_answer.source_code|default:'(No code submitted.)' }}</pre></div>
+        <div><label class="pw-review-label" for="corrected-code-{{ question.review_answer.pk }}">Your corrected / suggested code</label><textarea id="corrected-code-{{ question.review_answer.pk }}" class="pw-review-textarea pw-review-code-input" name="corrected_code_{{ question.review_answer.pk }}" spellcheck="false">{{ question.review_corrected_text }}</textarea></div>
+      </div>
+      <div class="pw-review-fields">
+        <div><label for="marks-{{ question.review_answer.pk }}">Marks awarded (out of {{ question.marks }})</label><input id="marks-{{ question.review_answer.pk }}" type="number" name="marks_awarded_{{ question.review_answer.pk }}" min="0" max="{{ question.marks }}" step="0.01" value="{{ question.review_marks_text }}" required></div>
+        <div class="pw-review-wide"><label for="feedback-{{ question.review_answer.pk }}">Question feedback for the student</label><textarea id="feedback-{{ question.review_answer.pk }}" name="feedback_{{ question.review_answer.pk }}" rows="3">{{ question.review_feedback_text }}</textarea></div>
+        <div class="pw-review-wide"><label for="annotations-{{ question.review_answer.pk }}">Line-by-line annotations</label><textarea id="annotations-{{ question.review_answer.pk }}" name="annotations_{{ question.review_answer.pk }}" rows="4" placeholder="One comment per line, using this format:&#10;2 | Use a more descriptive variable name.&#10;4 | This condition can be simplified.">{{ question.annotations_text }}</textarea><small>Use the line number from the student's original code, then a vertical bar (|), then your comment. The comment is shown to the student only after publishing.</small></div>
+      </div>
+    </section>
+  {% endfor %}
+  <section class="glass-card pw-form-section">
+    <div class="eyebrow">OVERALL EVALUATION</div><h2>Assignment result and feedback</h2>
+    <div class="pw-review-fields">
+      <div><label for="overall-adjustment">Optional overall adjustment (+ / −)</label><input id="overall-adjustment" type="number" name="overall_adjustment" step="0.01" value="{{ overall_adjustment_text }}"><small>The final score is calculated from question marks plus this adjustment; it cannot exceed the assignment total.</small></div>
+      <div><label for="adjustment-reason">Reason for adjustment</label><input id="adjustment-reason" type="text" name="adjustment_reason" maxlength="500" value="{{ adjustment_reason_text }}"><small>Required when the adjustment is not zero.</small></div>
+      <div class="pw-review-wide"><label for="overall-feedback">Overall feedback (visible after publishing)</label><textarea id="overall-feedback" name="overall_feedback" rows="5">{{ overall_feedback_text }}</textarea></div>
+      <div class="pw-review-wide"><label for="private-notes">Private teacher notes (never visible to students or peers)</label><textarea id="private-notes" name="private_notes" rows="4">{{ private_notes_text }}</textarea></div>
+    </div>
+    {% if review %}<p class="pw-private-status">Current saved question total: <strong>{{ review.question_marks_total }}</strong> · Overall result: <strong>{{ review.total_awarded }} / {{ review.total_possible }}</strong></p>{% endif %}
+    <div class="pw-inline-actions pw-review-actions"><button type="submit" name="action" value="save_draft" class="btn btn-glass">Save privately</button><button type="submit" name="action" value="publish" class="btn btn-primary" onclick="return confirm('Publish this complete review? The student will be notified and peers can see it while peer sharing is enabled.')">Publish review →</button><a class="btn btn-glass" href="{% url 'python_assignment_detail' assignment.pk %}">Back to assignment</a></div>
+  </section>
+</form>
+{% endblock %}

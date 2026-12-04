@@ -1,0 +1,49 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}{{ title }} · VISION CBSE WITH AI{% endblock %}
+{% block breadcrumb %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-heading question-editor-heading">
+  <div><div class="eyebrow">QUESTION WORKSHOP</div><h1>{{ title }}</h1><p>{% if batch_enabled %}Build a complete question batch. Add each question using its own standard format, then save them together.{% else %}Update this question using its standard question format.{% endif %}</p></div>
+  <a class="btn btn-glass" href="{% url 'question_list' %}">← Question bank</a>
+</div>
+{% if duplicate %}<div class="notice warning">Possible duplicate found: {{ duplicate.text|truncatechars:180 }}. Review it, then choose “Add Next Question” again to keep another copy. If you attached an image, it has been held for this confirmation.</div>{% endif %}
+{% if batch_enabled %}
+  <section class="glass-card question-batch-panel" aria-labelledby="questionBatchHeading">
+    <div class="question-batch-header">
+      <div><div class="eyebrow">BATCH WORKSPACE</div><h2 id="questionBatchHeading">Your question queue <span class="question-batch-count">{{ batch_count }}</span></h2><p>Each question is validated separately. Nothing is added to the Question Bank until you save the whole batch.</p></div>
+      {% if batch_items %}
+      <form method="post" class="question-batch-toolbar">{% csrf_token %}<input type="hidden" name="action" value="save_batch"><button class="btn btn-primary" type="submit">Save all {{ batch_count }} question{{ batch_count|pluralize }} →</button></form>
+      {% endif %}
+    </div>
+    {% if batch_items %}
+      <div class="question-batch-list">
+        {% for item in batch_items %}
+          <article class="question-batch-item">
+            <div class="question-batch-number">{{ forloop.counter }}</div>
+            <div class="question-batch-item-main"><div class="question-batch-item-top"><strong>{{ item.question_type_display }}</strong><span>{{ item.subject_display }}{% if item.chapter_display %} · {{ item.chapter_display }}{% endif %}</span></div><p>{{ item.text_preview|default:'Untitled question' }}</p><small>{{ item.marks_display }} mark{{ item.marks_display|pluralize }}</small></div>
+            <form method="post" class="question-batch-remove">{% csrf_token %}<input type="hidden" name="action" value="remove_from_batch"><input type="hidden" name="batch_key" value="{{ item.key }}"><button type="submit" class="btn btn-glass btn-small" aria-label="Remove question {{ forloop.counter }}">Remove</button></form>
+          </article>
+        {% endfor %}
+      </div>
+      <div class="question-batch-footer"><span>{{ batch_count }} question{{ batch_count|pluralize }} ready to save together.</span><form method="post">{% csrf_token %}<input type="hidden" name="action" value="clear_batch"><button class="btn btn-glass btn-small" type="submit">Clear batch</button></form></div>
+    {% else %}
+      <div class="question-batch-empty"><span class="question-batch-empty-icon">＋</span><strong>Your batch is empty</strong><p>Add the first question below. You can continue adding questions without leaving this page.</p></div>
+    {% endif %}
+  </section>
+{% endif %}
+<div class="glass-card question-editor-card">
+  <form method="post" enctype="multipart/form-data" id="questionEditorForm" novalidate>
+    {% csrf_token %}
+    {% if duplicate %}<input type="hidden" name="keep_duplicate" value="yes">{% endif %}
+    {% if batch_enabled %}<input type="hidden" name="action" value="add_to_batch"><input type="hidden" name="pending_batch_image" value="{{ pending_batch_image }}">{% endif %}
+    {% include 'portal/question_editor_fields.html' with form=form %}
+    <div class="question-editor-actions">
+      <a class="btn btn-glass" href="{% url 'question_list' %}">{% if batch_count %}Leave builder{% else %}Cancel{% endif %}</a>
+      <button class="btn btn-primary" type="submit">{% if batch_enabled %}＋ Add Next Question{% else %}{{ submit_label|default:'Save question' }}{% endif %} <span>→</span></button>
+    </div>
+  </form>
+</div>
+{% if batch_enabled and batch_items %}<div class="question-batch-sticky-save"><span>{{ batch_count }} question{{ batch_count|pluralize }} in queue</span><form method="post">{% csrf_token %}<input type="hidden" name="action" value="save_batch"><button class="btn btn-primary" type="submit">Save all questions →</button></form></div>{% endif %}
+{% endblock %}
+{% block extra_js %}<script src="{% static 'portal/js/question-editor.js' %}" defer></script>{% endblock %}

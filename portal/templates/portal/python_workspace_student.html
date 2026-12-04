@@ -1,0 +1,23 @@
+{% extends 'portal/base.html' %}
+{% load static %}
+{% block title %}Python Programming · VISION CBSE WITH AI{% endblock %}
+{% block breadcrumb %}Python Programming{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'portal/css/python_workspace.css' %}">{% endblock %}
+{% block content %}
+<section class="pw-hero pw-student-hero"><div class="pw-hero-copy"><div class="eyebrow">YOUR PROGRAMMING SPACE</div><h1>Python Programming</h1><p>Read your assignment questions, write Python code directly in the website and submit your work for teacher review.</p></div><div class="pw-hero-mark"><span>Py</span></div></section>
+<div class="pw-stats-grid pw-stats-student"><article class="pw-stat"><span>AVAILABLE ASSIGNMENTS</span><strong>{{ active_count }}</strong><small>Open for submissions</small></article><article class="pw-stat"><span>ALL ASSIGNMENTS</span><strong>{{ assignments|length }}</strong><small>Published to your profile</small></article><article class="pw-stat"><span>PUBLISHED REVIEWS</span><strong>{{ visible_reviews }}</strong><small>Your evaluations</small></article></div>
+<div class="section-heading row-heading"><div><div class="eyebrow">ASSIGNMENTS FROM YOUR TEACHER</div><h2>Your Python assignments</h2><p>New assignments also appear on your normal student dashboard and in Notifications.</p></div><a class="btn btn-glass" href="{% url 'python_analytics' %}">My performance analytics</a></div>
+<div class="pw-assignment-grid">
+{% for assignment in assignments %}
+  <a class="pw-assignment-card glass-card" href="{% url 'python_assignment_student' assignment.pk %}">
+    <div class="pw-card-top"><span class="pw-status pw-status-{{ assignment.status|lower }}">{{ assignment.get_status_display }}</span><span class="pw-card-icon">⌘</span></div>
+    <h3>{{ assignment.title }}</h3><p>{{ assignment.description|default:'Python programming assignment'|truncatechars:130 }}</p>
+    <div class="pw-card-meta"><span>{{ assignment.question_count }} question(s)</span><span>{{ assignment.total_marks }} marks</span></div>
+    {% if assignment.latest_submission %}<span class="pw-submission-label">Latest version: {{ assignment.latest_submission.get_status_display }} · v{{ assignment.latest_submission.version }}</span>{% else %}<span class="pw-submission-label">Not started</span>{% endif %}
+    {% if assignment.is_available_now %}<span class="text-link">Open assignment →</span>{% else %}<span class="text-link">View assignment →</span>{% endif %}
+  </a>
+{% empty %}
+  <div class="empty-state glass-card"><h3>No programming assignments yet</h3><p>When Aman publishes a Python assignment for you, it will appear here and on your student dashboard.</p></div>
+{% endfor %}
+</div>
+{% endblock %}
